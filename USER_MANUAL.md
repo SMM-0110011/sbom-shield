@@ -1,0 +1,90 @@
+# SBOMShield User Manual (version 2.1.0)
+
+SBOMShield checks your project’s dependencies for known vulnerabilities and license problems, helps you decide what to fix first and tracks the fixes. For installation, see [README.md](README.md).
+
+## 1. Create an account
+Open `http://localhost:5173`, select **Need an account? Register**, enter your name, role, email and password, then select **Create Account**.
+
+| Role | Can do |
+|---|---|
+| Security Lead | Triage findings and accept risk on Critical or High ones. Change project settings. |
+| Developer | Run scans and update findings. Can change settings only for projects they own. |
+
+In your own projects you have the role chosen at registration. In a project you were invited to, you have the role given in the invitation.
+
+## 2. Create a project
+Type a name in **New project name** and select **+ Project**. Use the project list to switch between projects.
+
+## 3. Run a scan
+
+### Upload a file
+Select **Upload Manifest** and choose one of these:
+
+| Ecosystem | File | Note |
+|---|---|---|
+| npm | `package-lock.json` | `package.json` alone is not enough |
+| Python | `requirements.txt` | Only lines using `==`, `>=` or `~=` are read, and the version written is the one checked |
+| Go | `go.mod` | |
+| Java | `pom.xml` | Dependencies need a version written out in the file |
+| Any of the above | CycloneDX JSON | |
+
+To try the app, upload `sample-vulnerable-package-lock.json` from the repository.
+
+### Scan a GitHub repository
+Paste the address of a **public** repository and select **Scan GitHub**. Up to 10 supported files are scanned, including those in subfolders, and each gets its own scan. Pick between them in the scan list.
+
+## 4. Read the results
+The summary shows total packages, Critical/High findings, known-exploited findings and the percentage remediated. The charts show severity and how risk changes across scans.
+
+| Term | Meaning |
+|---|---|
+| Exploited (KEV) | Attackers are known to be using this vulnerability. Fix it first. |
+| EPSS | Estimated chance of exploitation in the next 30 days. |
+| Direct / transitive | A package you chose, or one pulled in by another package. |
+| License risk | Whether the license fits your project’s allowed list. |
+
+Search by package or CVE, or filter by severity. **License Only** shows license issues without a vulnerability.
+
+## 5. Fix and track a finding
+Select **Inspect** on a row.
+1. Read the summary. If a fixed version is listed, **Copy Fix Command** copies an `npm install` command (for npm packages). For other ecosystems, update the version in your manifest.
+2. Set the status: **Open**, **In Progress**, **Patched** or **Accepted Risk**.
+3. Add a note and select **Save Update**.
+
+After fixing, scan again. A finding marked Patched reopens if it is still detected.
+
+### Open a fix pull request
+For a direct npm dependency with a fixed version, enter the repository address and a GitHub personal access token with `repo` scope, then select **Open Fix Pull Request**. It changes `package.json` only, so update the lockfile on that branch before merging.
+
+## 6. Project settings
+Select **Policy, Team & CI**.
+- **Allowed licenses:** comma-separated SPDX names, such as `MIT, Apache-2.0`. Applies to later scans.
+- **Alerts:** add a Slack or Discord webhook URL. Alerts are sent for Critical or known-exploited findings after uploads and scheduled scans.
+- **Monitoring:** tick the 6-hour option to have the server re-check the project while it is running.
+- **Team:** the project owner can invite people who already have an account.
+
+Select **Save Workspace Settings** after changing the first three.
+
+## 7. Check builds in CI
+Copy the CI key from **Policy, Team & CI** and keep it in your CI system’s secrets.
+
+```bash
+curl --fail-with-body -H "x-api-key: $SBOM_KEY" \
+  -F "lockfile=@package-lock.json" \
+  https://your-server/api/ci/scan
+```
+
+The request returns `200` if the build passes and `422` if it has Critical or known-exploited vulnerabilities or high-risk licenses.
+
+## 8. Export reports
+Select **Export CSV** for spreadsheets or **Export CycloneDX** for an SBOM file.
+
+## 9. Problems
+
+| You see | What to do |
+|---|---|
+| Repository not found, or it is private | Check the address, or upload the file instead. |
+| No supported file found | Upload a lockfile. `bun.lock` and `yarn.lock` are not supported. |
+| GitHub request limit reached | Wait up to an hour, or upload the file. |
+| OSV query or lookup failed | The vulnerability service is unavailable. Scan again later. |
+| Only a security_lead can accept risk | Ask a Security Lead on the project. |
