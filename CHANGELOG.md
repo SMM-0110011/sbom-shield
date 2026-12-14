@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0
+- Refreshed dashboard design.
+- New login and signup screen.
+- Easier-to-read findings table.
+
 ## Unreleased
 
 ### GitHub scanning

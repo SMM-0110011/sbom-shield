@@ -291,41 +291,54 @@ export default function App() {
   if (!token) {
     return (
       <div className="auth-shell">
+        <div className="auth-intro">
+          <h1>Know which vulnerable dependency to fix first</h1>
+          <ul>
+            <li>Flags vulnerabilities already being exploited</li>
+            <li>Ranks findings by severity and likelihood of attack</li>
+            <li>Tracks each fix across your team</li>
+          </ul>
+        </div>
         <form className="auth-card" onSubmit={handleAuth}>
-          <h1>SBOMShield Enterprise</h1>
-          <p className="muted">Multi-Ecosystem CVE, Threat-Intel &amp; CI/CD Scanner</p>
+          <h2>{authMode === "login" ? "Sign in to SBOMShield" : "Create your account"}</h2>
           {authError && <div className="error-banner">{authError}</div>}
           {authMode === "register" && (
             <>
-              <input
-                placeholder="Full Name"
+              <label>Full name
+<input
+                type="text"
                 value={authForm.name}
                 onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
                 required
               />
-              <select
+</label>
+              <label>Role
+<select
                 value={authForm.role}
                 onChange={(e) => setAuthForm({ ...authForm, role: e.target.value })}
               >
                 <option value="security_lead">Security Lead</option>
                 <option value="developer">Developer</option>
               </select>
+</label>
             </>
           )}
-          <input
+          <label>Email
+<input
             type="email"
-            placeholder="Email"
             value={authForm.email}
             onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
             required
           />
-          <input
+</label>
+          <label>Password
+<input
             type="password"
-            placeholder="Password"
             value={authForm.password}
             onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
             required
           />
+</label>
           <button type="submit">{authMode === "login" ? "Sign In" : "Create Account"}</button>
           <button
             type="button"
@@ -512,6 +525,17 @@ export default function App() {
         </div>
       )}
 
+      {!scanData && !loading && (
+        <div className="empty">
+          <h2>{selectedProject ? "No scans yet" : "Create a project to start"}</h2>
+          <p className="muted">
+            {selectedProject
+              ? "Upload a manifest or paste a GitHub repository URL above."
+              : "Type a name in the header and select + Project."}
+          </p>
+        </div>
+      )}
+
       {scanData && (
         <>
           <section className="kpi-grid">
@@ -586,39 +610,41 @@ export default function App() {
               <thead>
                 <tr>
                   <th>Package</th>
-                  <th>Lineage</th>
-                  <th>CVE &amp; Threat Intel</th>
+                  <th>Vulnerability</th>
                   <th>Severity</th>
-                  <th>Fixed In</th>
-                  <th>License (Risk)</th>
+                  <th>Fix and license</th>
                   <th>Status</th>
-                  <th>Action</th>
+                  <th aria-label="Actions"></th>
                 </tr>
               </thead>
               <tbody>
                 {findings.map((f) => (
-                  <tr key={f._id}>
+                  <tr key={f._id} className={`row-${f.severity}`}>
                     <td>
-                      <strong>{f.packageName}</strong> @{f.installedVersion}
+                      <strong className="pkg">{f.packageName}</strong> {f.installedVersion}
+                      <span className="sub">
+                        {f.dependencyType}
+                        {f.parentPackage ? ` via ${f.parentPackage}` : ""}
+                      </span>
                     </td>
                     <td>
-                      {f.dependencyType}
-                      {f.parentPackage ? ` (via ${f.parentPackage})` : ""}
+                      {f.cveId || "License policy"}{" "}
+                      {f.isKev && <span className="badge sev-critical">Exploited (KEV)</span>}
+                      {f.epssScore > 0 && <span className="sub">EPSS {f.epssScore}%</span>}
                     </td>
                     <td>
-                      {f.cveId || "—"}{" "}
-                      {f.isKev && <span className="badge sev-critical">CISA KEV</span>}{" "}
-                      {f.epssScore > 0 && <span className="muted">EPSS {f.epssScore}%</span>}
+                      <span className={`badge sev-${f.severity}`}>
+                        {f.severity === "none" ? "license" : f.severity}
+                      </span>
                     </td>
                     <td>
-                      <span className={`badge sev-${f.severity}`}>{f.severity}</span>
+                      {f.fixedVersion ? `Upgrade to ${f.fixedVersion}` : "No fix listed"}
+                      <span className="sub">
+                        {f.license}, {f.licenseRisk} risk
+                      </span>
                     </td>
-                    <td>{f.fixedVersion || "—"}</td>
                     <td>
-                      {f.license} ({f.licenseRisk})
-                    </td>
-                    <td>
-                      <span className={`status-pill st-${f.status}`}>{f.status}</span>
+                      <span className={`status-pill st-${f.status}`}>{f.status.replace("_", " ")}</span>
                     </td>
                     <td>
                       <button className="secondary-btn" onClick={() => openDrawer(f)}>
@@ -627,6 +653,13 @@ export default function App() {
                     </td>
                   </tr>
                 ))}
+                {findings.length === 0 && (
+                  <tr>
+                    <td colSpan={6}>
+                      {allFindings.length ? "No findings match your search or filter." : "This scan has no findings."}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </section>
