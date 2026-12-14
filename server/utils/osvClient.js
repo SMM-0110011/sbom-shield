@@ -1,17 +1,10 @@
+const rateSeverity = require("./severity");
 const { getKevSet, getEpssMap } = require("./threatIntel");
 
 const OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch";
 const OSV_VULN_URL = "https://api.osv.dev/v1/vulns";
 
-function mapSeverity(vuln) {
-  const sev = vuln.database_specific?.severity || "";
-  const upper = String(sev).toUpperCase();
-  if (upper === "CRITICAL") return "critical";
-  if (upper === "HIGH") return "high";
-  if (upper === "MODERATE" || upper === "MEDIUM") return "medium";
-  if (upper === "LOW") return "low";
-  return "medium";
-}
+const RANK = { low: 1, medium: 2, high: 3, critical: 4 };
 
 function extractFixedVersion(vuln, pkgName) {
   for (const aff of vuln.affected || []) {
@@ -63,15 +56,18 @@ async function queryOsvBatch(packages) {
         for (const full of fulls) {
           if (full.withdrawn) continue;
           const cveId = full.aliases?.find((a) => a.startsWith("CVE-")) || full.id;
-          const rated = Boolean(full.database_specific?.severity);
-          if (byId.has(cveId) && (byId.get(cveId).rated || !rated)) continue;
-          allCveIds.push(cveId);
+          const rating = rateSeverity(full);
+          const prev = byId.get(cveId);
+          // Several databases can describe one CVE: keep the highest real rating
+          if (prev && (!rating || (prev.rated && RANK[prev.severity] >= RANK[rating]))) continue;
+          if (!prev) allCveIds.push(cveId);
+          const summary = full.summary || full.details?.slice(0, 200) || "Known vulnerability";
           byId.set(cveId, {
             cveId,
-            rated,
-            severity: mapSeverity(full),
-            summary: full.summary || full.details?.slice(0, 200) || "Known vulnerability",
-            fixedVersion: extractFixedVersion(full, pkg.name),
+            rated: Boolean(rating),
+            severity: rating || "medium",
+            summary: rating ? summary : `[Unrated, shown as medium] ${summary}`,
+            fixedVersion: extractFixedVersion(full, pkg.name) || prev?.fixedVersion || "",
           });
         }
       }

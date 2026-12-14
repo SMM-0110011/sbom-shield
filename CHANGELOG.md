@@ -1,11 +1,14 @@
 # Changelog
 
+## Unreleased
+- Severity is calculated from the CVSS 3 score when an advisory has no label; unrated advisories are marked.
+
 ## 2.1.0
 - Refreshed dashboard design.
 - New login and signup screen.
 - Easier-to-read findings table.
 
-## Unreleased
+## 2.0.0
 
 ### GitHub scanning
 - Searches subfolders, creates one scan per manifest and reports clearer errors.
@@ -29,6 +32,7 @@
 - A failed scheduled scan no longer stops the remaining projects.
 
 ### Security
+- Upgraded `multer` to 2.x to address known vulnerabilities in 1.x.
 - Malformed IDs no longer crash the server.
 - CSV export is protected against formula injection.
 
