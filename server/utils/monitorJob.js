@@ -10,7 +10,7 @@ async function sendWebhookAlert(webhookUrl, projectName, scan) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        text: `[SBOMShield Alert] Project "${projectName}" re-scan found ${scan.severityCounts.critical} Critical CVEs (${scan.kevCount} CISA KEV) and ${scan.licenseRiskCount} High-Risk licenses.`,
+        [webhookUrl.includes("discord") ? "content" : "text"]: `[SBOMShield Alert] Project "${projectName}" re-scan found ${scan.severityCounts.critical} Critical CVEs (${scan.kevCount} CISA KEV) and ${scan.licenseRiskCount} High-Risk licenses.`,
       }),
     });
   } catch {
@@ -24,6 +24,7 @@ function startMonitorJob() {
     for (const project of monitoredProjects) {
       const latestScan = await Scan.findOne({ projectId: project._id }).sort({ scannedAt: -1 });
       if (!latestScan || !latestScan.rawSnapshot) continue;
+      try {
       const { scan } = await executeScan({
         project,
         rawText: latestScan.rawSnapshot,
@@ -32,6 +33,9 @@ function startMonitorJob() {
       });
       if (scan.severityCounts.critical > 0 || scan.kevCount > 0) {
         await sendWebhookAlert(project.webhookUrl, project.name, scan);
+      }
+      } catch (err) {
+        console.error(`Monitor scan failed for ${project.name}:`, err.message);
       }
     }
   });

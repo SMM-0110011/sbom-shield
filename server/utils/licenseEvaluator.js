@@ -1,14 +1,12 @@
-const HIGH_RISK = ["GPL-3.0", "AGPL-3.0", "GPL-2.0", "UNLICENSED", "UNKNOWN"];
-const MEDIUM_RISK = ["LGPL-2.1", "LGPL-3.0", "MPL-2.0", "EPL-2.0"];
+const HIGH = /^(A?GPL-|UNLICENSED$)/;
 
 function evaluateLicense(licenseStr, allowedLicenses = []) {
-  const normalized = (licenseStr || "UNKNOWN").trim();
-  if (allowedLicenses.map((l) => l.toUpperCase()).includes(normalized.toUpperCase())) {
-    return "low";
-  }
-  if (HIGH_RISK.some((l) => normalized.toUpperCase().includes(l))) return "high";
-  if (MEDIUM_RISK.some((l) => normalized.toUpperCase().includes(l))) return "medium";
-  return "medium";
+  const allowed = new Set(allowedLicenses.map((l) => l.toUpperCase()));
+  const text = String(licenseStr || "UNKNOWN").toUpperCase().replace(/[()]/g, "").trim();
+  // "A OR B": you may choose either, so take the best. "A AND B": all apply.
+  const rank = (id) => (allowed.has(id) ? 0 : HIGH.test(id) ? 2 : 1);
+  const best = Math.min(...text.split(/\s+OR\s+/).map((c) => Math.max(...c.split(/\s+AND\s+/).map(rank))));
+  return ["low", "medium", "high"][best];
 }
 
 module.exports = evaluateLicense;

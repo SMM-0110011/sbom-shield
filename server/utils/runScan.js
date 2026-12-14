@@ -10,15 +10,15 @@ async function executeScan({ project, rawText, userId, fileName, sourceType }) {
 
   const priorFindings = await Finding.find({
     projectId: project._id,
-    status: { $ne: "open" },
   }).sort({ updatedAt: -1 });
 
   const carryOver = new Map();
   for (const pf of priorFindings) {
-    const k = `${pf.packageName}::${pf.cveId || "LICENSE"}`;
+    const k = `${pf.packageName}@${pf.installedVersion}::${pf.cveId || "LICENSE"}`;
     if (!carryOver.has(k)) {
       carryOver.set(k, {
-        status: pf.status,
+        // still detected means it was not actually patched
+        status: pf.status === "patched" ? "open" : pf.status,
         remediationNote: pf.remediationNote,
         updatedByName: pf.updatedByName,
         updatedByRole: pf.updatedByRole,
@@ -55,7 +55,7 @@ async function executeScan({ project, rawText, userId, fileName, sourceType }) {
 
     if (vulns.length === 0) {
       if (licenseRisk !== "low") {
-        const prev = carryOver.get(`${pkg.name}::LICENSE`);
+        const prev = carryOver.get(`${pkg.name}@${pkg.version}::LICENSE`);
         findingDocs.push({
           scanId: scan._id,
           projectId: project._id,
@@ -78,7 +78,7 @@ async function executeScan({ project, rawText, userId, fileName, sourceType }) {
       for (const v of vulns) {
         if (severityCounts[v.severity] !== undefined) severityCounts[v.severity]++;
         if (v.isKev) kevCount++;
-        const prev = carryOver.get(`${pkg.name}::${v.cveId}`);
+        const prev = carryOver.get(`${pkg.name}@${pkg.version}::${v.cveId}`);
         findingDocs.push({
           scanId: scan._id,
           projectId: project._id,

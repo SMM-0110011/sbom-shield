@@ -6,6 +6,11 @@ const authRoutes = require("./routes/authRoutes");
 const scanRoutes = require("./routes/scanRoutes");
 const { startMonitorJob } = require("./utils/monitorJob");
 
+if (!process.env.JWT_SECRET) {
+  console.error("JWT_SECRET is required");
+  process.exit(1);
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json());

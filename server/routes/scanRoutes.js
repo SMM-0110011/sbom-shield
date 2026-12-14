@@ -23,6 +23,15 @@ function getWorkspaceRole(project, user) {
   return member ? member.role : user.role;
 }
 
+// Malformed IDs otherwise throw inside async handlers and crash the server
+for (const name of ["projectId", "scanId", "findingId"]) {
+  router.param(name, (req, res, next, id) =>
+    /^[a-f0-9]{24}$/i.test(id) ? next() : res.status(404).json({ error: "Not found" })
+  );
+}
+
+const WEBHOOK = /^https:\/\/(hooks\.slack\.com|discord\.com|discordapp\.com)\//;
+
 // CI/CD quality-gate endpoint authenticated via x-api-key
 router.post("/ci/scan", upload.single("lockfile"), async (req, res) => {
   try {
@@ -41,14 +50,14 @@ router.post("/ci/scan", upload.single("lockfile"), async (req, res) => {
       sourceType: "ci",
     });
 
-    const failed = scan.severityCounts.critical > 0 || scan.licenseRiskCount > 0;
+    const failed = scan.severityCounts.critical > 0 || scan.kevCount > 0 || scan.licenseRiskCount > 0;
     if (failed && project.webhookUrl) {
       await sendWebhookAlert(project.webhookUrl, project.name, scan);
     }
     return res.status(failed ? 422 : 200).json({
       gate: failed ? "failed" : "passed",
       reason: failed
-        ? `Blocked: ${scan.severityCounts.critical} critical CVEs, ${scan.licenseRiskCount} high-risk licenses`
+        ? `Blocked: ${scan.severityCounts.critical} critical CVEs, ${scan.kevCount} known-exploited, ${scan.licenseRiskCount} high-risk licenses`
         : "All quality gates passed",
       scan,
     });
@@ -84,6 +93,12 @@ router.patch("/projects/:projectId", async (req, res) => {
     const project = await Project.findById(req.params.projectId);
     if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Project not found" });
 
+    if (String(project.ownerId) !== req.user.id && getWorkspaceRole(project, req.user) !== "security_lead") {
+      return res.status(403).json({ error: "Only the owner or a security_lead can change policy" });
+    }
+    if (req.body.webhookUrl && !WEBHOOK.test(req.body.webhookUrl)) {
+      return res.status(400).json({ error: "Webhook must be a Slack or Discord https URL" });
+    }
     if (req.body.allowedLicenses) project.allowedLicenses = req.body.allowedLicenses;
     if (req.body.autoMonitor !== undefined) project.autoMonitor = Boolean(req.body.autoMonitor);
     if (req.body.webhookUrl !== undefined) project.webhookUrl = req.body.webhookUrl;
@@ -215,7 +230,11 @@ router.get("/scans/:scanId", async (req, res) => {
   if (req.query.severity && req.query.severity !== "all") filter.severity = req.query.severity;
   if (req.query.status && req.query.status !== "all") filter.status = req.query.status;
 
-  const findings = await Finding.find(filter).sort({ isKev: -1, epssScore: -1, severity: 1 });
+  const findings = await Finding.find(filter).lean();
+  const order = ["critical", "high", "medium", "low", "none"];
+  findings.sort((a, b) =>
+    b.isKev - a.isKev || order.indexOf(a.severity) - order.indexOf(b.severity) || b.epssScore - a.epssScore
+  );
   res.json({ scan, findings });
 });
 
@@ -276,7 +295,8 @@ router.get("/scans/:scanId/export", async (req, res) => {
     "RemediationNote",
   ].join(",");
 
-  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // prefix formula characters so spreadsheets don't execute cell contents
+  const esc = (v) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   const rows = findings.map((f) =>
     [
       f.ecosystem,
@@ -342,6 +362,10 @@ router.post("/findings/:findingId/create-pr", async (req, res) => {
 
     const project = await Project.findById(finding.projectId);
     if (!hasAccess(project, req.user.id)) return res.status(403).json({ error: "Forbidden" });
+
+    if (finding.dependencyType !== "direct") {
+      return res.status(400).json({ error: "Auto-PR supports direct dependencies only; upgrade the parent package" });
+    }
 
     const { githubToken, repoUrl } = req.body;
     const match = String(repoUrl || "").match(/github\.com\/([^/]+)\/([^/#?]+)/i);

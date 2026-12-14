@@ -37,18 +37,13 @@ async function queryOsvBatch(packages) {
       version: p.version,
     }));
 
-    let res;
-    try {
-      res = await fetch(OSV_BATCH_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Connection: "close" },
-        body: JSON.stringify({ queries }),
-      });
-    } catch {
-      continue;
-    }
-
-    if (!res.ok) continue;
+    // Fail closed: an unscanned package must never be reported as clean
+    const res = await fetch(OSV_BATCH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ queries }),
+    });
+    if (!res.ok) throw new Error(`OSV query failed (HTTP ${res.status}); scan aborted`);
     const data = await res.json();
     const results = data.results || [];
 
@@ -58,32 +53,29 @@ async function queryOsvBatch(packages) {
 
       const pkg = chunk[idx];
       const key = `${pkg.ecosystem || "npm"}::${pkg.name}@${pkg.version}`;
-      const detailed = [];
-
-      for (const v of vulns.slice(0, 3)) {
-        try {
-          const detailRes = await fetch(`${OSV_VULN_URL}/${v.id}`);
-          if (detailRes.ok) {
-            const full = await detailRes.json();
-            const cveId = full.aliases?.find((a) => a.startsWith("CVE-")) || full.id;
-            allCveIds.push(cveId);
-            detailed.push({
-              cveId,
-              severity: mapSeverity(full),
-              summary: full.summary || full.details?.slice(0, 200) || "Known vulnerability",
-              fixedVersion: extractFixedVersion(full, pkg.name),
-            });
-          }
-        } catch {
-          allCveIds.push(v.id);
-          detailed.push({
-            cveId: v.id,
-            severity: "medium",
-            summary: "Advisory detected via OSV",
-            fixedVersion: "",
+      const byId = new Map();
+      for (let j = 0; j < vulns.length; j += 10) {
+        const fulls = await Promise.all(vulns.slice(j, j + 10).map(async (v) => {
+          const r = await fetch(`${OSV_VULN_URL}/${v.id}`);
+          if (!r.ok) throw new Error(`OSV lookup failed for ${v.id}; scan aborted`);
+          return r.json();
+        }));
+        for (const full of fulls) {
+          if (full.withdrawn) continue;
+          const cveId = full.aliases?.find((a) => a.startsWith("CVE-")) || full.id;
+          const rated = Boolean(full.database_specific?.severity);
+          if (byId.has(cveId) && (byId.get(cveId).rated || !rated)) continue;
+          allCveIds.push(cveId);
+          byId.set(cveId, {
+            cveId,
+            rated,
+            severity: mapSeverity(full),
+            summary: full.summary || full.details?.slice(0, 200) || "Known vulnerability",
+            fixedVersion: extractFixedVersion(full, pkg.name),
           });
         }
       }
+      const detailed = [...byId.values()];
       vulnMap.set(key, detailed);
     }
   }

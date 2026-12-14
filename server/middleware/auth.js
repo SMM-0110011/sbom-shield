@@ -7,7 +7,7 @@ function authMiddleware(req, res, next) {
     return res.status(401).json({ error: "Authentication token required" });
   }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "dev_secret");
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded;
     next();
   } catch {
