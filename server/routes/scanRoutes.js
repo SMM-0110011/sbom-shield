@@ -5,6 +5,7 @@ const User = require("../models/User");
 const Project = require("../models/Project");
 const Scan = require("../models/Scan");
 const Finding = require("../models/Finding");
+const findManifests = require("../utils/githubManifests");
 const executeScan = require("../utils/runScan");
 const { sendWebhookAlert } = require("../utils/monitorJob");
 
@@ -174,48 +175,26 @@ router.post("/scans/:projectId/github", async (req, res) => {
 
     const [, owner, rawRepo] = match;
     const repo = rawRepo.replace(/\.git$/, "");
-    let rawText = null;
-    let foundFile = "package-lock.json";
-
-    for (const branch of ["main", "master"]) {
-      for (const candidate of ["package-lock.json", "requirements.txt", "go.mod", "pom.xml"]) {
-        try {
-          const resp = await fetch(
-            `https://api.github.com/repos/${owner}/${repo}/contents/${candidate}?ref=${branch}`,
-            {
-              headers: {
-                "User-Agent": "SBOMShield-Scanner",
-                Accept: "application/vnd.github.raw+json",
-                Connection: "close",
-              },
-            }
-          );
-          if (resp.ok) {
-            rawText = await resp.text();
-            foundFile = candidate;
-            break;
-          }
-        } catch {
-          // Retry next branch/manifest on transient socket reset
-        }
+    const { files, warnings } = await findManifests(owner, repo);
+    const scans = [];
+    for (const file of files) {
+      try {
+        const { scan } = await executeScan({
+          project,
+          rawText: file.text,
+          userId: req.user.id,
+          fileName: `${owner}/${repo}/${file.path}`,
+          sourceType: "github",
+        });
+        scans.push(scan);
+      } catch (err) {
+        warnings.push(`${file.path}: ${err.message}`);
       }
-      if (rawText) break;
     }
-
-    if (!rawText) {
-      return res.status(404).json({ error: "No supported manifest found on main or master" });
-    }
-
-    const result = await executeScan({
-      project,
-      rawText,
-      userId: req.user.id,
-      fileName: `${owner}/${repo}/${foundFile}`,
-      sourceType: "github",
-    });
-    res.status(201).json(result);
+    if (scans.length === 0) return res.status(502).json({ error: warnings.join("; ") });
+    res.status(201).json({ scans, warnings });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 

@@ -213,9 +213,10 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) setBannerMsg(data.error || "GitHub scan failed");
-      else if (data.scan?._id) {
-        setScans((prev) => [data.scan, ...prev]);
-        setSelectedScanId(data.scan._id);
+      else if (data.scans?.length) {
+        setScans((prev) => [...data.scans, ...prev]);
+        setSelectedScanId(data.scans[0]._id);
+        setBannerMsg(data.warnings.join("; "));
         setGithubUrl("");
       }
     } finally {
@@ -419,7 +420,7 @@ export default function App() {
           <select value={selectedScanId} onChange={(e) => setSelectedScanId(e.target.value)}>
             {scans.map((s) => (
               <option key={s._id} value={s._id}>
-                [{s.ecosystem}/{s.sourceType}] {new Date(s.scannedAt).toLocaleString()} ({s.totalPackages} pkgs)
+                [{s.ecosystem}/{s.sourceType}] {new Date(s.scannedAt).toLocaleString()} {s.fileName} ({s.totalPackages} pkgs)
               </option>
             ))}
           </select>

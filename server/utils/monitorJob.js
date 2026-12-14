@@ -22,20 +22,28 @@ function startMonitorJob() {
   cron.schedule("0 */6 * * *", async () => {
     const monitoredProjects = await Project.find({ autoMonitor: true });
     for (const project of monitoredProjects) {
-      const latestScan = await Scan.findOne({ projectId: project._id }).sort({ scannedAt: -1 });
-      if (!latestScan || !latestScan.rawSnapshot) continue;
-      try {
-      const { scan } = await executeScan({
-        project,
-        rawText: latestScan.rawSnapshot,
-        fileName: latestScan.fileName,
-        sourceType: "monitor",
-      });
-      if (scan.severityCounts.critical > 0 || scan.kevCount > 0) {
-        await sendWebhookAlert(project.webhookUrl, project.name, scan);
+      const history = await Scan.find({ projectId: project._id }).sort({ scannedAt: -1 });
+      if (!history.length) continue;
+      const repo = history[0].fileName.match(/^[^/]+\/[^/]+\//)?.[0];
+      const latest = new Map();
+      for (const s of repo ? history.filter((h) => h.fileName.startsWith(repo)) : [history[0]]) {
+        if (!latest.has(s.fileName)) latest.set(s.fileName, s);
       }
-      } catch (err) {
-        console.error(`Monitor scan failed for ${project.name}:`, err.message);
+      for (const previous of latest.values()) {
+        if (!previous.rawSnapshot) continue;
+        try {
+          const { scan } = await executeScan({
+            project,
+            rawText: previous.rawSnapshot,
+            fileName: previous.fileName,
+            sourceType: "monitor",
+          });
+          if (scan.severityCounts.critical > 0 || scan.kevCount > 0) {
+            await sendWebhookAlert(project.webhookUrl, project.name, scan);
+          }
+        } catch (err) {
+          console.error(`Monitor scan failed for ${project.name}:`, err.message);
+        }
       }
     }
   });

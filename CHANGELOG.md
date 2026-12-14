@@ -1,0 +1,31 @@
+# Changelog
+
+## Unreleased
+
+### GitHub scanning
+- Searches subfolders, creates one scan per manifest and reports clearer errors.
+- Scheduled monitoring re-checks every manifest of the last scanned repository.
+
+### Breaking changes
+- `JWT_SECRET` is required; the built-in fallback is gone.
+- Only the project owner or a `security_lead` can change project settings.
+- Only Slack and Discord `https` webhook URLs can be saved.
+- Auto-PR is limited to direct dependencies.
+- The CI gate also fails on KEV vulnerabilities.
+
+### Fixed
+- Scans fail when OSV is unavailable instead of reporting packages as clean.
+- All advisories per package are checked, not only the first 3.
+- Unknown and LGPL licenses are rated medium risk; SPDX `AND`/`OR` expressions are evaluated.
+- "Patched" findings that are still detected reopen; triage no longer carries over between versions.
+- Findings sort by KEV, then severity, then EPSS.
+- Discord alerts use the correct payload field.
+- Docker Compose client can reach the API.
+- A failed scheduled scan no longer stops the remaining projects.
+
+### Security
+- Malformed IDs no longer crash the server.
+- CSV export is protected against formula injection.
+
+### Repository
+- Added `.gitignore`, `.dockerignore` files and safety tests.
