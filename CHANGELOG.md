@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Version check and upgrade commands for npm, Bun, pip, Go and Maven.
+- Help section with terminal steps for Windows, macOS and Linux, and troubleshooting.
+
 ## 2.1.1
 - Added a favicon.
 - Severity is calculated from the CVSS 3 score when an advisory has no label; unrated advisories are marked.

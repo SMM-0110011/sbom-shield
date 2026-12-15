@@ -57,6 +57,8 @@ After fixing, scan again. A finding marked Patched reopens if it is still detect
 ### Open a fix pull request
 For a direct npm dependency with a fixed version, enter the repository address and a GitHub personal access token with `repo` scope, then select **Open Fix Pull Request**. It changes `package.json` only, so update the lockfile on that branch before merging.
 
+**Commands and terminal help:** the Inspect panel gives a version check command and an upgrade command for Windows, macOS or Linux, with beginner steps under **New to the terminal?** Select **Help** in the header for the terminal tutorial and troubleshooting.
+
 ## 6. Project settings
 Select **Policy, Team & CI**.
 - **Allowed licenses:** comma-separated SPDX names, such as `MIT, Apache-2.0`. Applies to later scans.

@@ -11,14 +11,7 @@ import {
   CartesianGrid,
 } from "recharts";
 
-function getUpgradeInfo(installed, fixed) {
-  if (!fixed) return null;
-  const curMajor = parseInt(String(installed).split(".")[0], 10);
-  const fixMajor = parseInt(String(fixed).split(".")[0], 10);
-  return {
-    breaking: !Number.isNaN(curMajor) && !Number.isNaN(fixMajor) && fixMajor > curMajor,
-  };
-}
+import Help, { FixSteps } from "./Help.jsx";
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem("sbom_token") || "");
@@ -42,11 +35,11 @@ export default function App() {
 
   const [severityFilter, setSeverityFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showHelp, setShowHelp] = useState(false);
   const [activeFinding, setActiveFinding] = useState(null);
   const [drawerNote, setDrawerNote] = useState("");
   const [drawerStatus, setDrawerStatus] = useState("open");
   const [drawerError, setDrawerError] = useState("");
-  const [copiedCmd, setCopiedCmd] = useState(false);
   const [prForm, setPrForm] = useState({ repoUrl: "", githubToken: "" });
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -229,7 +222,6 @@ export default function App() {
     setDrawerStatus(finding.status);
     setDrawerNote(finding.remediationNote || "");
     setDrawerError("");
-    setCopiedCmd(false);
   }
 
   async function saveDrawer(e) {
@@ -387,13 +379,6 @@ export default function App() {
       licenses: s.licenseRiskCount,
     }));
 
-  const upgradeCmd =
-    activeFinding?.fixedVersion
-      ? `npm install ${activeFinding.packageName}@${activeFinding.fixedVersion}`
-      : "";
-  const upgradeMeta = activeFinding?.fixedVersion
-    ? getUpgradeInfo(activeFinding.installedVersion, activeFinding.fixedVersion)
-    : null;
 
   return (
     <div className="container">
@@ -413,11 +398,16 @@ export default function App() {
             />
             <button type="submit">+ Project</button>
           </form>
+          <button className="secondary-btn" aria-pressed={showHelp} onClick={() => setShowHelp(!showHelp)}>
+            {showHelp ? "Close help" : "Help"}
+          </button>
           <button className="secondary-btn" onClick={logout}>
             Logout
           </button>
         </div>
       </header>
+
+      {showHelp && <Help />}
 
       <section className="toolbar">
         <select value={selectedProject} onChange={(e) => setSelectedProject(e.target.value)}>
@@ -685,27 +675,7 @@ export default function App() {
             )}
             <div className="summary-box">{activeFinding.advisorySummary}</div>
 
-            {upgradeCmd && (
-              <div className="fix-box">
-                <div>
-                  <strong>Fix Command</strong>{" "}
-                  <span className={`badge ${upgradeMeta?.breaking ? "sev-high" : "st-patched"}`}>
-                    {upgradeMeta?.breaking ? "Breaking Major" : "Safe Patch/Minor"}
-                  </span>
-                </div>
-                <code>{upgradeCmd}</code>
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={() => {
-                    navigator.clipboard.writeText(upgradeCmd);
-                    setCopiedCmd(true);
-                  }}
-                >
-                  {copiedCmd ? "Copied!" : "Copy Fix Command"}
-                </button>
-              </div>
-            )}
+            {activeFinding.cveId && <FixSteps key={activeFinding._id} finding={activeFinding} />}
 
             {activeFinding.fixedVersion && activeFinding.ecosystem === "npm" && (
               <form className="fix-box" onSubmit={handleCreatePr}>
