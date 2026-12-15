@@ -2,6 +2,9 @@
 
 See the [User Manual](USER_MANUAL.md) for how to use the app.
 
+## License
+SBOMShield is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License v3.0** as published by the Free Software Foundation. See the [LICENSE](./LICENSE) file for the full text.
+
 ## Privacy
 SBOMShield does not collect or track user data. See [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) for details on local data handling, vulnerability lookup APIs, and third-party dependencies.
 
