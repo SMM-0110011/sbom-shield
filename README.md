@@ -2,6 +2,9 @@
 
 See the [User Manual](USER_MANUAL.md) for how to use the app.
 
+## Privacy
+SBOMShield does not collect or track user data. See [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) for details on local data handling, vulnerability lookup APIs, and third-party dependencies.
+
 ## Features Included
 1. **Multi-Ecosystem Scanning:** Supports `package-lock.json` (`npm` v1/v2/v3 with direct-to-transitive lineage), `bun.lock`, `requirements.txt` (`PyPI`), `pom.xml` (`Maven`), `go.mod` (`Go`), and `CycloneDX 1.5` JSON.
 2. **CISA KEV & EPSS Exploit Prioritization:** Enriches CVEs with CISA Known Exploited Vulnerabilities flags and FIRST EPSS exploit-probability scores. Severity comes from the advisory’s label or, failing that, its CVSS 3 score; advisories with neither are marked unrated and shown as medium.
