@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.0
 - Dark mode with a Light/Dark button on every screen. The first visit follows the device setting and the choice is remembered.
 - New color scheme, cards, header and logo, and charts that follow the theme.
 
