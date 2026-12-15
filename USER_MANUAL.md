@@ -1,4 +1,4 @@
-# SBOMShield User Manual (version 2.1.0)
+# SBOMShield User Manual (version 2.1.1)
 
 SBOMShield checks your project’s dependencies for known vulnerabilities and license problems, helps you decide what to fix first and tracks the fixes. For installation, see [README.md](README.md).
 
@@ -39,6 +39,7 @@ The summary shows total packages, Critical/High findings, known-exploited findin
 | Term | Meaning |
 |---|---|
 | Exploited (KEV) | Attackers are known to be using this vulnerability. Fix it first. |
+| Unrated | The advisory gives no usable severity, so it is shown as medium. Read it before deciding. |
 | EPSS | Estimated chance of exploitation in the next 30 days. |
 | Direct / transitive | A package you chose, or one pulled in by another package. |
 | License risk | Whether the license fits your project’s allowed list. |

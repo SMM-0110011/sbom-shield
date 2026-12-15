@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.1.1
+- Added a favicon.
 - Severity is calculated from the CVSS 3 score when an advisory has no label; unrated advisories are marked.
 
 ## 2.1.0

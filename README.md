@@ -4,7 +4,7 @@ See the [User Manual](USER_MANUAL.md) for how to use the app.
 
 ## Features Included
 1. **Multi-Ecosystem Scanning:** Supports `package-lock.json` (`npm` v1/v2/v3 with direct-to-transitive lineage), `requirements.txt` (`PyPI`), `pom.xml` (`Maven`), `go.mod` (`Go`), and `CycloneDX 1.5` JSON.
-2. **CISA KEV & EPSS Exploit Prioritization:** Enriches CVEs with CISA Known Exploited Vulnerabilities flags and FIRST EPSS exploit-probability scores.
+2. **CISA KEV & EPSS Exploit Prioritization:** Enriches CVEs with CISA Known Exploited Vulnerabilities flags and FIRST EPSS exploit-probability scores. Severity comes from the advisory’s label or, failing that, its CVSS 3 score; advisories with neither are marked unrated and shown as medium.
 3. **Continuous Monitoring & Webhook Alerts:** `node-cron` background job re-checks `autoMonitor` projects every 6 hours and sends Slack/Discord webhook alerts when a re-scan has Critical or KEV findings. Only Slack and Discord `https` webhook URLs can be saved.
 4. **Team Workspaces & Multi-User RBAC:** Invite registered teammates by email (`POST /api/projects/:projectId/members`) with per-workspace `developer` or `security_lead` roles. The project owner or a `security_lead` can change project settings. Only `security_lead` users can mark Critical/High CVEs as `accepted_risk`.
 5. **Automated GitHub Fix PRs:** One-click GitHub Pull Request creation (`POST /api/findings/:findingId/create-pr`) for direct npm dependency upgrades (updates `package.json`, not the lockfile), plus copyable `npm install` fix commands with breaking-major warnings.
