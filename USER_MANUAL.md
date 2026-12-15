@@ -1,4 +1,4 @@
-# SBOMShield User Manual (version 2.2.0)
+# SBOMShield User Manual (version 2.3.0)
 
 SBOMShield checks your project’s dependencies for known vulnerabilities and license problems, helps you decide what to fix first and tracks the fixes. For installation, see [README.md](README.md).
 
@@ -7,7 +7,7 @@ Open `http://localhost:5173`, select **Need an account? Register**, enter your n
 
 | Role | Can do |
 |---|---|
-| Security Lead | Triage findings and accept risk on Critical or High ones. Change project settings. |
+| Security Lead | Everything a Developer can do, plus: accept risk on Critical or High findings, change settings and invite members in any project they belong to, rotate the CI key and view the activity log. |
 | Developer | Run scans and update findings. Can change settings only for projects they own. |
 
 In your own projects you have the role chosen at registration. In a project you were invited to, you have the role given in the invitation.
@@ -23,6 +23,7 @@ Select **Upload Manifest** and choose one of these:
 | Ecosystem | File | Note |
 |---|---|---|
 | npm | `package-lock.json` | `package.json` alone is not enough |
+| Bun | `bun.lock` | Licenses are not listed in this file, so they show as unknown |
 | Python | `requirements.txt` | Only lines using `==`, `>=` or `~=` are read, and the version written is the one checked |
 | Go | `go.mod` | |
 | Java | `pom.xml` | Dependencies need a version written out in the file |
@@ -64,7 +65,8 @@ Select **Policy, Team & CI**.
 - **Allowed licenses:** comma-separated SPDX names, such as `MIT, Apache-2.0`. Applies to later scans.
 - **Alerts:** add a Slack or Discord webhook URL. Alerts are sent for Critical or known-exploited findings after uploads and scheduled scans.
 - **Monitoring:** tick the 6-hour option to have the server re-check the project while it is running.
-- **Team:** the project owner can invite people who already have an account.
+- **Team:** the project owner or a Security Lead can invite people who already have an account.
+- **CI key and activity (Security Lead):** **Rotate CI key** replaces the key, so update it in your CI system. The activity log lists status changes, setting changes, invitations and key rotations.
 
 Select **Save Workspace Settings** after changing the first three.
 
@@ -87,7 +89,8 @@ Select **Export CSV** for spreadsheets or **Export CycloneDX** for an SBOM file.
 | You see | What to do |
 |---|---|
 | Repository not found, or it is private | Check the address, or upload the file instead. |
-| No supported file found | Upload a lockfile. `bun.lock` and `yarn.lock` are not supported. |
+| No supported file found | Upload a lockfile. `yarn.lock` is not supported. |
 | GitHub request limit reached | Wait up to an hour, or upload the file. |
 | OSV query or lookup failed | The vulnerability service is unavailable. Scan again later. |
+| Too many failed attempts | After 5 wrong passwords for an email, login is blocked for 15 minutes. Wait, then try again. |
 | Only a security_lead can accept risk | Ask a Security Lead on the project. |

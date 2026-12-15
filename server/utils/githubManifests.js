@@ -1,4 +1,4 @@
-const SUPPORTED = /(^|\/)(package-lock\.json|requirements\.txt|go\.mod|pom\.xml)$/;
+const SUPPORTED = /(^|\/)(package-lock\.json|bun\.lock|requirements\.txt|go\.mod|pom\.xml)$/;
 const IGNORED = /(^|\/)(node_modules|vendor)\//;
 const MAX_FILES = 10;
 
@@ -17,9 +17,12 @@ async function findManifests(owner, repo) {
   if (!res.ok) throw fail(502, `GitHub request failed (HTTP ${res.status})`);
 
   const data = await res.json();
-  const paths = data.tree
+  let paths = data.tree
     .filter((t) => t.type === "blob" && SUPPORTED.test(t.path) && !IGNORED.test(t.path))
     .map((t) => t.path);
+  const all = new Set(paths);
+  // a project with both lockfiles would be scanned twice
+  paths = paths.filter((p) => !(p.endsWith("bun.lock") && all.has(p.replace(/bun\.lock$/, "package-lock.json"))));
   if (paths.length === 0) {
     throw fail(404, "No package-lock.json, requirements.txt, go.mod or pom.xml found in this repository");
   }

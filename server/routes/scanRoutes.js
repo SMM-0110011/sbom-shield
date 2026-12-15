@@ -5,6 +5,7 @@ const User = require("../models/User");
 const Project = require("../models/Project");
 const Scan = require("../models/Scan");
 const Finding = require("../models/Finding");
+const Activity = require("../models/Activity");
 const findManifests = require("../utils/githubManifests");
 const executeScan = require("../utils/runScan");
 const { sendWebhookAlert } = require("../utils/monitorJob");
@@ -22,6 +23,22 @@ function getWorkspaceRole(project, user) {
   if (String(project.ownerId) === String(user.id)) return user.role;
   const member = (project.members || []).find((m) => String(m.userId) === String(user.id));
   return member ? member.role : user.role;
+}
+
+const isLead = (project, user) => hasAccess(project, user.id) && getWorkspaceRole(project, user) === "security_lead";
+
+async function record(project, req, action, detail = "") {
+  try {
+    await Activity.create({
+      projectId: project._id,
+      userName: req.user.name,
+      role: getWorkspaceRole(project, req.user),
+      action,
+      detail,
+    });
+  } catch (err) {
+    console.error("Activity log failed:", err.message);
+  }
 }
 
 // Malformed IDs otherwise throw inside async handlers and crash the server
@@ -104,6 +121,7 @@ router.patch("/projects/:projectId", async (req, res) => {
     if (req.body.autoMonitor !== undefined) project.autoMonitor = Boolean(req.body.autoMonitor);
     if (req.body.webhookUrl !== undefined) project.webhookUrl = req.body.webhookUrl;
     await project.save();
+    await record(project, req, "changed project settings");
     res.json(project);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -112,8 +130,11 @@ router.patch("/projects/:projectId", async (req, res) => {
 
 router.post("/projects/:projectId/members", async (req, res) => {
   try {
-    const project = await Project.findOne({ _id: req.params.projectId, ownerId: req.user.id });
-    if (!project) return res.status(404).json({ error: "Only project owner can invite members" });
+    const project = await Project.findById(req.params.projectId);
+    if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Project not found" });
+    if (String(project.ownerId) !== req.user.id && !isLead(project, req.user)) {
+      return res.status(403).json({ error: "Only the owner or a security_lead can invite members" });
+    }
 
     const invitee = await User.findOne({ email: String(req.body.email || "").toLowerCase() });
     if (!invitee) return res.status(404).json({ error: "Registered user with that email not found" });
@@ -127,8 +148,32 @@ router.post("/projects/:projectId/members", async (req, res) => {
         role: req.body.role === "security_lead" ? "security_lead" : "developer",
       });
       await project.save();
+      await record(project, req, "invited a member", `${invitee.email} as ${req.body.role === "security_lead" ? "security_lead" : "developer"}`);
     }
     res.json(project);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.post("/projects/:projectId/rotate-key", async (req, res) => {
+  try {
+    const project = await Project.findById(req.params.projectId);
+    if (!isLead(project, req.user)) return res.status(403).json({ error: "Only a security_lead can rotate the CI key" });
+    project.ciApiKey = "sbom_" + require("crypto").randomBytes(16).toString("hex");
+    await project.save();
+    await record(project, req, "rotated the CI key");
+    res.json(project);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.get("/projects/:projectId/activity", async (req, res) => {
+  try {
+    const project = await Project.findById(req.params.projectId);
+    if (!isLead(project, req.user)) return res.status(403).json({ error: "Only a security_lead can view the activity log" });
+    res.json(await Activity.find({ projectId: project._id }).sort({ createdAt: -1 }).limit(100));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -319,11 +364,15 @@ router.patch("/findings/:findingId", async (req, res) => {
       });
     }
 
+    const before = finding.status;
     if (req.body.status) finding.status = req.body.status;
     if (req.body.remediationNote !== undefined) finding.remediationNote = req.body.remediationNote;
     finding.updatedByName = req.user.name;
     finding.updatedByRole = effectiveRole;
     await finding.save();
+    if (finding.status !== before) {
+      await record(project, req, "changed a finding", `${finding.packageName} ${finding.cveId || ""}: ${before} to ${finding.status}`);
+    }
 
     res.json(finding);
   } catch (err) {

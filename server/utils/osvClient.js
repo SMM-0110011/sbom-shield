@@ -1,3 +1,4 @@
+const { extractFixedVersion } = require("./fixedVersion");
 const rateSeverity = require("./severity");
 const { getKevSet, getEpssMap } = require("./threatIntel");
 
@@ -5,18 +6,6 @@ const OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch";
 const OSV_VULN_URL = "https://api.osv.dev/v1/vulns";
 
 const RANK = { low: 1, medium: 2, high: 3, critical: 4 };
-
-function extractFixedVersion(vuln, pkgName) {
-  for (const aff of vuln.affected || []) {
-    if (aff.package?.name !== pkgName) continue;
-    for (const range of aff.ranges || []) {
-      for (const evt of range.events || []) {
-        if (evt.fixed) return evt.fixed;
-      }
-    }
-  }
-  return "";
-}
 
 async function queryOsvBatch(packages) {
   const vulnMap = new Map();
@@ -67,7 +56,7 @@ async function queryOsvBatch(packages) {
             rated: Boolean(rating),
             severity: rating || "medium",
             summary: rating ? summary : `[Unrated, shown as medium] ${summary}`,
-            fixedVersion: extractFixedVersion(full, pkg.name) || prev?.fixedVersion || "",
+            fixedVersion: extractFixedVersion(full, pkg.name, pkg.version) || prev?.fixedVersion || "",
           });
         }
       }

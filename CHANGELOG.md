@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.0
+
+### Added
+- Security Leads can invite members to projects they belong to, rotate the CI key and view an activity log.
+- `bun.lock` files can be uploaded and are found when scanning a GitHub repository.
+- Login is blocked for 15 minutes after 5 failed attempts for the same email and address.
+
+### Fixed
+- CycloneDX Maven, Go and scoped npm packages keep their full names, so their vulnerabilities are found.
+- The recommended fixed version is the smallest one newer than the installed version, preferring the same major version.
+
 ## 2.2.0
 - Version check and upgrade commands for npm, Bun, pip, Go and Maven.
 - Help section with terminal steps for Windows, macOS and Linux, and troubleshooting.

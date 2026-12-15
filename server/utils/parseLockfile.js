@@ -3,12 +3,100 @@ function extractNameFromPath(pkgPath) {
   return parts[parts.length - 1];
 }
 
+// bun.lock is JSON with trailing commas, which JSON.parse rejects
+function stripTrailingCommas(text) {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      out += c;
+      if (c === "\\") out += text[++i] ?? "";
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') inString = true;
+    else if (c === ",") {
+      let j = i + 1;
+      while (/\s/.test(text[j] || "")) j++;
+      if (text[j] === "}" || text[j] === "]") continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+function parseJsonLoose(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(stripTrailingCommas(text));
+  }
+}
+
+const isBunLock = (j) =>
+  j.workspaces && j.packages && Object.values(j.packages).some((p) => Array.isArray(p));
+
+function parseBunLock(json) {
+  const root = json.workspaces[""] || {};
+  const directSet = new Set([
+    ...Object.keys(root.dependencies || {}),
+    ...Object.keys(root.devDependencies || {}),
+    ...Object.keys(root.optionalDependencies || {}),
+  ]);
+  const entries = Object.values(json.packages).filter((p) => Array.isArray(p) && typeof p[0] === "string");
+  const parentMap = new Map();
+  for (const entry of entries) {
+    const parent = entry[0].slice(0, entry[0].lastIndexOf("@"));
+    for (const child of Object.keys({ ...entry[2]?.dependencies, ...entry[2]?.optionalDependencies })) {
+      if (!parentMap.has(child)) parentMap.set(child, parent);
+    }
+  }
+  const results = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const at = entry[0].lastIndexOf("@");
+    const name = entry[0].slice(0, at);
+    const version = entry[0].slice(at + 1);
+    if (at <= 0 || !/^\d/.test(version)) continue; // skips workspace, git and file packages
+    const key = `${name}@${version}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const isDirect = directSet.has(name);
+    results.push({
+      name,
+      version,
+      ecosystem: "npm",
+      dependencyType: isDirect ? "direct" : "transitive",
+      parentPackage: isDirect ? "" : parentMap.get(name) || "",
+      license: "UNKNOWN",
+    });
+  }
+  return results;
+}
+
+function parsePurl(purl) {
+  const m = String(purl || "").match(/^pkg:([^/]+)\/(.+?)(?:@([^?#]+))?(?:[?#].*)?$/);
+  if (!m) return null;
+  const parts = m[2].split("/").map(decodeURIComponent);
+  return { type: m[1], name: parts.pop(), namespace: parts.join("/"), version: m[3] ? decodeURIComponent(m[3]) : "" };
+}
+
 function parseCycloneDx(rawJson) {
   const results = [];
   const seen = new Set();
   for (const comp of rawJson.components || []) {
     if (!comp.name || !comp.version) continue;
-    const key = `${comp.name}@${comp.version}`;
+    const p = parsePurl(comp.purl);
+    let name = comp.name;
+    let version = comp.version;
+    if (p?.type === "maven") name = `${p.namespace || comp.group}:${p.name}`;
+    else if (p?.type === "golang") {
+      name = p.namespace ? `${p.namespace}/${p.name}` : p.name;
+      version = version.replace(/^v/, "");
+    } else if (p?.type === "npm") name = p.namespace ? `${p.namespace}/${p.name}` : p.name;
+    else if (!p && comp.group) name = `${comp.group}${comp.group.startsWith("@") ? "/" : ":"}${comp.name}`;
+    const key = `${name}@${version}`;
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -20,8 +108,8 @@ function parseCycloneDx(rawJson) {
     const firstLic = comp.licenses?.[0]?.license;
     const license = firstLic?.id || firstLic?.name || "UNKNOWN";
     results.push({
-      name: comp.name,
-      version: comp.version,
+      name,
+      version,
       ecosystem,
       dependencyType: comp.scope === "required" ? "direct" : "transitive",
       parentPackage: "",
@@ -120,7 +208,8 @@ function parseDependencyInput(rawText, fileName = "package-lock.json") {
     return { format: "pom.xml", ecosystem: "Maven", packages: parsePomXml(rawText) };
   }
 
-  const rawJson = JSON.parse(rawText);
+  const rawJson = parseJsonLoose(rawText);
+  if (isBunLock(rawJson)) return { format: "bun.lock", ecosystem: "npm", packages: parseBunLock(rawJson) };
   if (rawJson.bomFormat === "CycloneDX") {
     const pkgs = parseCycloneDx(rawJson);
     return { format: "cyclonedx", ecosystem: pkgs[0]?.ecosystem || "npm", packages: pkgs };

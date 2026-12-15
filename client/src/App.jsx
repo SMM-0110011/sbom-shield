@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Activity from "./Activity.jsx";
 import {
   BarChart,
   Bar,
@@ -36,6 +37,7 @@ export default function App() {
   const [severityFilter, setSeverityFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [showHelp, setShowHelp] = useState(false);
+  const [activityKey, setActivityKey] = useState(0);
   const [activeFinding, setActiveFinding] = useState(null);
   const [drawerNote, setDrawerNote] = useState("");
   const [drawerStatus, setDrawerStatus] = useState("open");
@@ -149,6 +151,14 @@ export default function App() {
     const updated = await res.json();
     setProjects((prev) => prev.map((p) => (p._id === updated._id ? updated : p)));
     setSettingsOpen(false);
+  }
+
+  async function handleRotateKey() {
+    const res = await fetch(`/api/projects/${selectedProject}/rotate-key`, { method: "POST", headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) return setBannerMsg(data.error || "Could not rotate key");
+    setProjects((prev) => prev.map((p) => (p._id === data._id ? data : p)));
+    setActivityKey((k) => k + 1);
   }
 
   async function handleInviteMember(e) {
@@ -345,6 +355,11 @@ export default function App() {
   }
 
   const currentProject = projects.find((p) => p._id === selectedProject);
+  const myRole = !currentProject
+    ? ""
+    : String(currentProject.ownerId) === String(user?.id)
+      ? user?.role
+      : currentProject.members.find((m) => String(m.userId) === String(user?.id))?.role || user?.role;
   const allFindings = scanData?.findings || [];
   const findings = allFindings.filter((f) => {
     const sevMatch = severityFilter === "all" || f.severity === severityFilter;
@@ -433,7 +448,7 @@ export default function App() {
           {loading ? "Scanning..." : "Upload Manifest (npm / PyPI / Go / Maven / CDX)"}
           <input
             type="file"
-            accept=".json,.txt,.xml,.mod"
+            accept=".json,.txt,.xml,.mod,.lock"
             onChange={handleUploadFile}
             disabled={!selectedProject || loading}
             hidden
@@ -512,6 +527,14 @@ export default function App() {
           <p className="muted" style={{ fontSize: "0.85rem" }}>
             CI/CD Key (<code>x-api-key</code>): <code>{currentProject.ciApiKey}</code>
           </p>
+          {myRole === "security_lead" && (
+            <>
+              <button type="button" className="secondary-btn" onClick={handleRotateKey}>
+                Rotate CI key
+              </button>
+              <Activity projectId={selectedProject} headers={authHeaders()} refreshKey={activityKey} />
+            </>
+          )}
         </div>
       )}
 
