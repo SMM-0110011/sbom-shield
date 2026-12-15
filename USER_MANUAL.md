@@ -12,6 +12,8 @@ Open `http://localhost:5173`, select **Need an account? Register**, enter your n
 
 In your own projects you have the role chosen at registration. In a project you were invited to, you have the role given in the invitation.
 
+**Dark mode:** select **Dark** or **Light** at the top right of any screen. The first time, the app follows your device's setting, and it remembers your choice afterwards.
+
 ## 2. Create a project
 Type a name in **New project name** and select **+ Project**. Use the project list to switch between projects.
 

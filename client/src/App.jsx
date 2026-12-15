@@ -13,6 +13,7 @@ import {
 } from "recharts";
 
 import Help, { FixSteps } from "./Help.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem("sbom_token") || "");
@@ -293,6 +294,9 @@ export default function App() {
   if (!token) {
     return (
       <div className="auth-shell">
+        <div className="theme-float">
+          <ThemeToggle />
+        </div>
         <div className="auth-intro">
           <h1>Know which vulnerable dependency to fix first</h1>
           <ul>
@@ -413,6 +417,7 @@ export default function App() {
             />
             <button type="submit">+ Project</button>
           </form>
+          <ThemeToggle />
           <button className="secondary-btn" aria-pressed={showHelp} onClick={() => setShowHelp(!showHelp)}>
             {showHelp ? "Close help" : "Help"}
           </button>
@@ -580,7 +585,7 @@ export default function App() {
                   <XAxis dataKey="name" />
                   <YAxis allowDecimals={false} />
                   <Tooltip />
-                  <Bar dataKey="count" fill="#0f172a" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="count" fill="var(--chart-a)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -592,8 +597,8 @@ export default function App() {
                   <XAxis dataKey="scan" />
                   <YAxis allowDecimals={false} />
                   <Tooltip />
-                  <Line type="monotone" dataKey="cves" stroke="#dc2626" strokeWidth={2} />
-                  <Line type="monotone" dataKey="licenses" stroke="#2563eb" strokeWidth={2} />
+                  <Line type="monotone" dataKey="cves" stroke="var(--crit)" strokeWidth={2} />
+                  <Line type="monotone" dataKey="licenses" stroke="var(--action)" strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
