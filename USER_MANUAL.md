@@ -1,4 +1,4 @@
-# SBOMShield User Manual (version 2.1.1)
+# SBOMShield User Manual (version 2.2.0)
 
 SBOMShield checks your project’s dependencies for known vulnerabilities and license problems, helps you decide what to fix first and tracks the fixes. For installation, see [README.md](README.md).
 

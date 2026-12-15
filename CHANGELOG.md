@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0
 - Version check and upgrade commands for npm, Bun, pip, Go and Maven.
 - Help section with terminal steps for Windows, macOS and Linux, and troubleshooting.
 
