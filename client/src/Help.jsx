@@ -112,25 +112,6 @@ const PROBLEMS = [
   ["OSV query or lookup failed", "The vulnerability service is unavailable. Scan again later."],
 ];
 
-const PRIVACY_ITEMS = [
-  [
-    "Zero data collection by SBOMShield",
-    "The SBOMShield team does not collect, track, sell, or store any personal data or usage analytics. All accounts, uploaded manifests, and scan results stay strictly within your own database and deployment environment.",
-  ],
-  [
-    "Local & database storage",
-    "User credentials, project scan history, and UI preferences (such as Light/Dark theme) are stored only in your configured MongoDB instance and browser local storage.",
-  ],
-  [
-    "External vulnerability & GitHub lookups",
-    "During scans, package names and versions are queried against public vulnerability databases (such as OSV) and, when requested, GitHub manifests. Source code and secrets are never transmitted.",
-  ],
-  [
-    "Third-party packages & dependencies",
-    "SBOMShield relies on open-source packages, runtimes, and external APIs/infrastructure, each governed by its own respective license and privacy policy.",
-  ],
-];
-
 export default function Help() {
   const [os, setOs] = useState(detectOS);
   return (
@@ -141,21 +122,6 @@ export default function Help() {
       <h2>Troubleshooting</h2>
       {PROBLEMS.map(([title, fix]) => (
         <details key={title}><summary>{title}</summary><p>{fix}</p></details>
-      ))}
-      <h2>Privacy Policy</h2>
-      <p>
-        SBOMShield does not collect or monetize user data. See{" "}
-        <a
-          href="https://github.com/SMM-0110011/sbom-shield/blob/main/PRIVACY_POLICY.md"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          PRIVACY_POLICY.md
-        </a>{" "}
-        for the full policy.
-      </p>
-      {PRIVACY_ITEMS.map(([title, detail]) => (
-        <details key={title}><summary>{title}</summary><p>{detail}</p></details>
       ))}
     </section>
   );

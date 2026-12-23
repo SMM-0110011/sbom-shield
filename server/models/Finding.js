@@ -2,10 +2,10 @@ const mongoose = require("mongoose");
 
 const findingSchema = new mongoose.Schema(
   {
-    scanId: { type: mongoose.Schema.Types.ObjectId, ref: "Scan", required: true },
-    projectId: { type: mongoose.Schema.Types.ObjectId, ref: "Project", required: true },
+    scanId: { type: mongoose.Schema.Types.ObjectId, ref: "Scan", required: true, index: true },
+    projectId: { type: mongoose.Schema.Types.ObjectId, ref: "Project", required: true, index: true },
     ecosystem: { type: String, default: "npm" },
-    packageName: { type: String, required: true },
+    packageName: { type: String, required: true, index: true },
     installedVersion: { type: String, required: true },
     dependencyType: { type: String, enum: ["direct", "transitive"], default: "transitive" },
     parentPackage: { type: String, default: "" },
@@ -16,8 +16,9 @@ const findingSchema = new mongoose.Schema(
       type: String,
       enum: ["critical", "high", "medium", "low", "none"],
       default: "none",
+      index: true,
     },
-    isKev: { type: Boolean, default: false },
+    isKev: { type: Boolean, default: false, index: true },
     epssScore: { type: Number, default: 0 },
     advisorySummary: { type: String, default: "" },
     fixedVersion: { type: String, default: "" },
@@ -25,6 +26,7 @@ const findingSchema = new mongoose.Schema(
       type: String,
       enum: ["open", "in_progress", "patched", "accepted_risk"],
       default: "open",
+      index: true,
     },
     remediationNote: { type: String, default: "" },
     prUrl: { type: String, default: "" },
@@ -33,5 +35,7 @@ const findingSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+findingSchema.index({ scanId: 1, isKev: -1, epssScore: -1 });
 
 module.exports = mongoose.model("Finding", findingSchema);

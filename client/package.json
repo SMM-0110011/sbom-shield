@@ -1,8 +1,7 @@
 {
   "name": "sbomshield-client",
   "private": true,
-  "version": "2.4.0",
-  "license": "GPL-3.0-only",
+  "version": "2.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
