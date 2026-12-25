@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
+import { api } from "./api/client.js";
 
-export default function Activity({ projectId, headers, refreshKey }) {
+export default function Activity({ projectId, refreshKey }) {
   const [items, setItems] = useState(null);
   useEffect(() => {
-    fetch(`/api/projects/${projectId}/activity`, { headers })
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setItems)
-      .catch(() => setItems([]));
+    let cancelled = false;
+    api(`/projects/${projectId}/activity`)
+      .then((list) => !cancelled && setItems(list))
+      .catch(() => !cancelled && setItems([]));
+    return () => {
+      cancelled = true;
+    };
   }, [projectId, refreshKey]);
   return (
     <details>

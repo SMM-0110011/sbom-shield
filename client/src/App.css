@@ -164,3 +164,15 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .inline-form, .filter-row { width: 100%; }
   .inline-form input, .filter-row input, .filter-row select { flex: 1; min-width: 120px; }
 }
+
+/* ---- v2.6 additions ---- */
+.alert-warn { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); border: 1px solid var(--warn); color: var(--text); }
+.summary-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; }
+.gate-pill { font-weight: 700; font-size: 0.85rem; padding: 4px 12px; border-radius: 999px; }
+.gate-pill.pass { background: color-mix(in srgb, var(--success) 18%, var(--surface)); color: var(--success); border: 1px solid var(--success); }
+.gate-pill.fail { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); color: var(--danger); border: 1px solid var(--danger); }
+.diff-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 12px 0 2px; }
+.key-once { border: 1px dashed var(--warn); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.key-once .ci-key { word-break: break-all; }
+.nav-links a.nav-btn { text-decoration: none; }

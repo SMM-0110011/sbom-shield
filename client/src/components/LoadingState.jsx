@@ -13,9 +13,7 @@ export function EmptyState({ title = "Nothing here yet", description = "", actio
       <h4>{title}</h4>
       {description && <p className="muted">{description}</p>}
       {actionLabel && onAction && (
-        <button className="btn-primary" onClick={onAction} style={{ marginTop: 10 }}>
-          {actionLabel}
-        </button>
+        <button className="btn-primary" onClick={onAction} style={{ marginTop: 10 }}>{actionLabel}</button>
       )}
     </div>
   );

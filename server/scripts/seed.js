@@ -9,6 +9,9 @@ const Finding = require("../models/Finding");
 const Activity = require("../models/Activity");
 
 async function seed() {
+  if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
+    throw new Error("Refusing to load demo accounts with known passwords in production. Pass --force to override.");
+  }
   await connectDB();
 
   // Realistic demo accounts (passwords are hashed with bcrypt)
@@ -48,7 +51,7 @@ async function seed() {
     ]);
   }
 
-  const project = await Project.create({
+  const project = new Project({
     name: "Payments Gateway API",
     description: "Core checkout and UPI settlement microservice monitored for supply-chain risk.",
     ownerId: lead._id,
@@ -58,6 +61,8 @@ async function seed() {
     allowedLicenses: ["MIT", "Apache-2.0", "ISC", "BSD-2-Clause", "BSD-3-Clause"],
     autoMonitor: true,
   });
+  const ciKey = project.issueCiKey();
+  await project.save();
 
   const scan = await Scan.create({
     projectId: project._id,
@@ -72,6 +77,7 @@ async function seed() {
     kevCount: 1,
     severityCounts: { critical: 1, high: 2, medium: 1, low: 0 },
     licenseRiskCount: 1,
+    gate: { passed: false, reasons: ["1 critical vulnerability", "1 known-exploited (CISA KEV) finding", "1 package with a high-risk license"] },
   });
 
   await Finding.insertMany([
@@ -180,6 +186,7 @@ async function seed() {
   console.log("Seed completed successfully!");
   console.log("Demo Owner / Security Lead: ananya.rao@fintech-demo.local / ShieldLead@2026");
   console.log("Demo Developer:             karthik.nair@fintech-demo.local / ShieldDev@2026");
+  console.log(`Demo CI API key (shown once): ${ciKey}`);
   await mongoose.disconnect();
 }
 

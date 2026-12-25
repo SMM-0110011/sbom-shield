@@ -1,0 +1,398 @@
+{
+  "info": {
+    "name": "SBOMShield Enterprise v2.6.1 API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Cookie login: Postman keeps the sbom_session cookie automatically. For POST/PUT/PATCH/DELETE copy the sbom_csrf cookie value into the {{csrf}} variable. Alternatively log in with header x-return-token: true and send 'Authorization: Bearer <token>' (no CSRF header needed)."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "csrf",
+      "value": ""
+    },
+    {
+      "key": "ciKey",
+      "value": ""
+    },
+    {
+      "key": "projectId",
+      "value": ""
+    },
+    {
+      "key": "memberId",
+      "value": ""
+    },
+    {
+      "key": "scanId",
+      "value": ""
+    },
+    {
+      "key": "findingId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Register (always developer)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"test@example.com\",\n  \"password\": \"Passw0rd1\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Login (cookie; add header x-return-token: true to also get a token)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ananya.rao@fintech-demo.local\",\n  \"password\": \"ShieldLead@2026\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Me",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/auth/me"
+      }
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/logout"
+      }
+    },
+    {
+      "name": "List projects",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/projects"
+      }
+    },
+    {
+      "name": "Create project (returns ciApiKeyPlain once)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/projects",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"My Service\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Get project",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/projects/{{projectId}}"
+      }
+    },
+    {
+      "name": "Update policy / CI gate",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/projects/{{projectId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"allowedLicenses\": [\n    \"MIT\",\n    \"Apache-2.0\"\n  ],\n  \"gateSeverity\": \"high\",\n  \"gateIgnoreAccepted\": true,\n  \"autoMonitor\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "Delete project",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/projects/{{projectId}}"
+      }
+    },
+    {
+      "name": "Invite member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/projects/{{projectId}}/members",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"karthik.nair@fintech-demo.local\",\n  \"role\": \"developer\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Remove member",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/projects/{{projectId}}/members/{{memberId}}"
+      }
+    },
+    {
+      "name": "Rotate CI key (returns ciApiKeyPlain once)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/projects/{{projectId}}/rotate-key"
+      }
+    },
+    {
+      "name": "Activity log",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/projects/{{projectId}}/activity"
+      }
+    },
+    {
+      "name": "List scans",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/projects/{{projectId}}/scans?page=1&limit=20"
+      }
+    },
+    {
+      "name": "Upload scan (form-data field: lockfile)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/scans/{{projectId}}",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "lockfile",
+              "type": "file",
+              "src": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Scan GitHub repo",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/scans/{{projectId}}/github",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"repoUrl\": \"https://github.com/owner/repo\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Get scan (filters + pagination)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/scans/{{scanId}}?severity=critical&status=open&q=lodash&page=1&limit=25"
+      }
+    },
+    {
+      "name": "Export CSV",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/scans/{{scanId}}/export?format=csv"
+      }
+    },
+    {
+      "name": "Export CycloneDX",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/scans/{{scanId}}/export?format=cyclonedx"
+      }
+    },
+    {
+      "name": "Export SPDX",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/scans/{{scanId}}/export?format=spdx"
+      }
+    },
+    {
+      "name": "Delete scan",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/scans/{{scanId}}"
+      }
+    },
+    {
+      "name": "Update finding",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/findings/{{findingId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"accepted_risk\",\n  \"remediationNote\": \"Not reachable in our code path; revisit next sprint\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Create fix PR (npm direct deps)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/findings/{{findingId}}/create-pr",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"repoUrl\": \"https://github.com/owner/repo\",\n  \"githubToken\": \"<token, used once, never stored>\"\n}"
+        }
+      }
+    },
+    {
+      "name": "CI scan with API key (422 = gate failed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-api-key",
+            "value": "{{ciKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/ci/scan",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "lockfile",
+              "type": "file",
+              "src": ""
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

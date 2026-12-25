@@ -1,81 +1,49 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { api, onUnauthorized } from "../api/client.js";
 
 const AuthContext = createContext(null);
 
+// The session itself lives in an HttpOnly cookie that JavaScript cannot read.
+// The app only keeps the signed-in user's name and role for display.
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem("sbom_token") || "");
-  const [user, setUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem("sbom_user");
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [checkingSession, setCheckingSession] = useState(Boolean(localStorage.getItem("sbom_token")));
+  const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem("sbom_token");
-    localStorage.removeItem("sbom_user");
-    setToken("");
-    setUser(null);
-  }, []);
-
-  const persistSession = useCallback((nextToken, nextUser) => {
-    localStorage.setItem("sbom_token", nextToken);
-    localStorage.setItem("sbom_user", JSON.stringify(nextUser));
-    setToken(nextToken);
-    setUser(nextUser);
-  }, []);
-
-  const authHeaders = useCallback(
-    (extra = {}) => ({
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...extra,
-    }),
-    [token]
-  );
-
-  // Verify stored JWT on page load / refresh
   useEffect(() => {
-    if (!token) {
-      setCheckingSession(false);
-      return;
-    }
     let cancelled = false;
-    setCheckingSession(true);
-    fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => {
-        if (res.status === 401) throw new Error("Session expired");
-        return res.json();
-      })
-      .then((data) => {
-        if (!cancelled && data?.user) {
-          setUser(data.user);
-          localStorage.setItem("sbom_user", JSON.stringify(data.user));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) logout();
-      })
-      .finally(() => {
-        if (!cancelled) setCheckingSession(false);
-      });
+    api("/auth/session")
+      .then((data) => !cancelled && setUser(data.user || null))
+      .catch(() => !cancelled && setUser(null))
+      .finally(() => !cancelled && setCheckingSession(false));
     return () => {
       cancelled = true;
     };
-  }, [token, logout]);
+  }, []);
 
-  const value = {
-    token,
-    user,
-    isAuthenticated: Boolean(token && user),
-    checkingSession,
-    persistSession,
-    logout,
-    authHeaders,
-  };
+  useEffect(() => onUnauthorized(() => setUser(null)), []);
 
+  const login = useCallback(async (email, password) => {
+    const data = await api("/auth/login", { method: "POST", body: { email, password } });
+    setUser(data.user);
+  }, []);
+
+  const register = useCallback(async (name, email, password) => {
+    const data = await api("/auth/register", { method: "POST", body: { name, email, password } });
+    setUser(data.user);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await api("/auth/logout", { method: "POST" });
+    } finally {
+      setUser(null);
+    }
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, isAuthenticated: Boolean(user), checkingSession, login, register, logout }),
+    [user, checkingSession, login, register, logout]
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

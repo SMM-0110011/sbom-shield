@@ -1,17 +1,44 @@
-const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+const { verifySessionToken } = require("../utils/tokens");
+const { SESSION_COOKIE, CSRF_COOKIE, parseCookies, safeEqual } = require("./cookies");
 
-function authMiddleware(req, res, next) {
-  const header = req.headers.authorization || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : null;
-  if (!token) {
-    return res.status(401).json({ error: "Authentication token required" });
-  }
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Accepts the HttpOnly session cookie (browser) or an Authorization: Bearer token (Postman, scripts).
+// Cookie sessions must also send a matching x-csrf-token header on state-changing requests.
+async function authMiddleware(req, res, next) {
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    const cookies = parseCookies(req.headers.cookie);
+    const header = req.headers.authorization || "";
+    const bearer = header.startsWith("Bearer ") ? header.slice(7) : null;
+    const token = bearer || cookies[SESSION_COOKIE];
+    if (!token) {
+      return res.status(401).json({ error: "Authentication required. Please log in." });
+    }
+
+    const viaCookie = !bearer;
+    if (viaCookie && !SAFE_METHODS.has(req.method)) {
+      const sent = req.headers["x-csrf-token"];
+      if (!sent || !cookies[CSRF_COOKIE] || !safeEqual(sent, cookies[CSRF_COOKIE])) {
+        return res.status(403).json({ error: "CSRF token missing or invalid. Refresh the page and try again." });
+      }
+    }
+
+    let decoded;
+    try {
+      decoded = verifySessionToken(token);
+    } catch {
+      return res.status(401).json({ error: "Session expired or invalid. Please log in again." });
+    }
+
+    const user = await User.findById(decoded.sub).select("name email role");
+    if (!user) {
+      return res.status(401).json({ error: "This account no longer exists." });
+    }
+    req.user = { id: String(user._id), name: user.name, email: user.email, role: user.role };
     next();
-  } catch {
-    return res.status(401).json({ error: "Invalid or expired token" });
+  } catch (err) {
+    next(err);
   }
 }
 

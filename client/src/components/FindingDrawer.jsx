@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
 import { FixSteps } from "../Help.jsx";
-import { useAuth } from "../context/AuthContext.jsx";
+import { api } from "../api/client.js";
 
 export default function FindingDrawer({ finding, onClose, onUpdated }) {
-  const { authHeaders } = useAuth();
   const [status, setStatus] = useState(finding?.status || "open");
   const [note, setNote] = useState(finding?.remediationNote || "");
   const [repoUrl, setRepoUrl] = useState("");
@@ -28,20 +27,11 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
     setError("");
     setSuccess("");
     try {
-      const res = await fetch(`/api/findings/${finding._id}`, {
-        method: "PATCH",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ status, remediationNote: note }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || "Failed to update finding");
-        return;
-      }
+      const data = await api(`/findings/${finding._id}`, { method: "PATCH", body: { status, remediationNote: note } });
       setSuccess("Finding updated and logged.");
       onUpdated(data);
-    } catch {
-      setError("Network error while saving.");
+    } catch (err) {
+      setError(err.message);
     } finally {
       setSaving(false);
     }
@@ -53,20 +43,12 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
     setError("");
     setSuccess("");
     try {
-      const res = await fetch(`/api/findings/${finding._id}/create-pr`, {
-        method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ repoUrl, githubToken }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || "PR creation failed");
-        return;
-      }
+      const data = await api(`/findings/${finding._id}/create-pr`, { method: "POST", body: { repoUrl, githubToken } });
+      setGithubToken("");
       setSuccess("Pull request created on GitHub.");
       onUpdated(data.finding);
-    } catch {
-      setError("Network error creating PR.");
+    } catch (err) {
+      setError(err.message);
     } finally {
       setCreatingPr(false);
     }
@@ -95,7 +77,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
               <option value="open">Open</option>
               <option value="in_progress">In Progress</option>
               <option value="patched">Patched</option>
-              <option value="accepted_risk">Accepted Risk (Owner/Lead for Critical &amp; High)</option>
+              <option value="accepted_risk">Accepted Risk (Security Lead for Critical &amp; High)</option>
             </select>
           </label>
           <label className="field">
@@ -104,7 +86,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Document patch plan, workaround, or justification..."
+              placeholder="Patch plan, workaround, or justification (required for accepted risk on Critical/High)..."
             />
           </label>
           <button type="submit" className="btn-primary" disabled={saving}>
@@ -114,7 +96,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
 
         <FixSteps finding={finding} />
 
-        {finding.dependencyType === "direct" && finding.fixedVersion && (
+        {finding.dependencyType === "direct" && finding.ecosystem === "npm" && finding.fixedVersion && (
           <form onSubmit={handleCreatePr} className="stack-form" style={{ marginTop: 14 }}>
             <h4>Auto-Create GitHub Remediation PR</h4>
             <input
@@ -125,7 +107,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
             />
             <input
               type="password"
-              placeholder="GitHub Personal Access Token"
+              placeholder="GitHub token (used once, never stored)" autoComplete="off"
               value={githubToken}
               onChange={(e) => setGithubToken(e.target.value)}
             />

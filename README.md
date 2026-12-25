@@ -1,43 +1,52 @@
-# SBOMShield Enterprise — Release 2.5.0
+# SBOMShield Enterprise 2.6.1
 
-Automated Software Bill of Materials (SBOM), Vulnerability Intelligence (**OSV.dev**, **CISA KEV**, **EPSS**), and SPDX License Risk Governance built with the **MERN stack**.
+Software Bill of Materials (SBOM) and vulnerability governance on the MERN stack. Upload a dependency file (or point at a GitHub repo) and get vulnerabilities from **OSV.dev**, **CISA KEV** and **EPSS** flags, license risk against your policy, triage with roles, a CI pass/fail gate, and CycloneDX / SPDX / CSV exports.
 
-## What's New in Release 2.5.0
-- **Security Hardening**:
-  - Removed `server/.env` from the repository/archive (only `.env.example` is tracked).
-  - Locked public signup (`POST /api/auth/register`) to always assign the `developer` role.
-  - Restricted CORS to explicit frontend origins via `CORS_ORIGIN`.
-  - Added HTTP security headers (`securityHeaders.js`) and per-IP API rate limiting (`rateLimiter.js`).
-  - Hidden `ciApiKey` from non-owner/non-lead collaborators.
-- **Checklist-Complete Architecture**:
-  - Separated backend into `routes/`, `controllers/`, `models/`, and `middleware/`.
-  - Added central error-handling middleware (`errorHandler.js`) + `asyncHandler` + server-side validation (`validate.js`).
-  - Full REST CRUD (`GET`, `POST`, `PUT`/`PATCH`, `DELETE`) for projects, members, scans, and findings.
-  - Database indexes + query filtering, sorting, and pagination on projects, scans, and findings.
-  - Added realistic demo seed script (`server/scripts/seed.js`).
-  - Refactored React client with `AuthContext`, History-API `Router` with `ProtectedRoute`, and reusable components (`Navbar`, `AuthPage`, `FindingsTable`, `FindingDrawer`, `SettingsPanel`, `LoadingState`).
-  - Added Postman collection at `docs/SBOMShield_v2.5.0.postman_collection.json`.
+## Requirements
+- Node.js 20.19 or newer
+- MongoDB 6+ (local, Docker or Atlas)
 
-## Quick Start (Bun or Node)
-
-### 1. Backend
+## Run locally (3 terminals)
 ```bash
+# 1. MongoDB: use your local service, or:
+docker run -d --name sbom-mongo -p 127.0.0.1:27017:27017 mongo:7
+
+# 2. API
 cd server
-cp .env.example .env
-# Edit .env and set a strong JWT_SECRET and verify MONGO_URI + CORS_ORIGIN
-bun install       # or: npm install
-bun run seed      # optional: loads realistic demo data
-bun run test      # runs 20/20 unit tests
-bun --watch index.js
-```
+cp .env.example .env          # set JWT_SECRET (openssl rand -hex 32)
+npm install
+npm run seed                  # optional demo data
+npm start                     # http://localhost:5000/api/health
 
-### 2. Frontend
-```bash
+# 3. Web app
 cd client
-bun install       # or: npm install
-bun run dev       # http://localhost:5173
+npm install
+npm run dev                   # http://localhost:5173  (/api is proxied to port 5000)
+```
+Demo accounts (after `npm run seed`): `ananya.rao@fintech-demo.local` / `ShieldLead@2026` (security lead), `karthik.nair@fintech-demo.local` / `ShieldDev@2026` (developer). The seed prints a CI key once.
+
+## Run with Docker
+```bash
+cp .env.example .env     # set MONGO_PASSWORD and JWT_SECRET
+docker compose up --build
+# open http://localhost:8080
+```
+Only the web port is published. MongoDB stays on the private network.
+
+## Tests and checks
+```bash
+cd server && npm test            # 83 tests
+cd client && npm run lint && npm run build
+npm audit                        # in each folder
+```
+The server tests use mocked database models, so they do not need MongoDB.
+
+## CI gate example
+```bash
+curl -s -X POST http://localhost:5000/api/ci/scan \
+  -H "x-api-key: $SBOMSHIELD_KEY" -F "lockfile=@package-lock.json"
+# HTTP 200 = gate passed, 422 = gate failed (the JSON has "gate" and "reason")
 ```
 
-## Demo Accounts (after running `bun run seed`)
-- **Owner / Security Lead:** `ananya.rao@fintech-demo.local` / `ShieldLead@2026`
-- **Developer:** `karthik.nair@fintech-demo.local` / `ShieldDev@2026`
+## Layout
+`server/` routes, controllers, models, middleware, utils (parsers, OSV client, exporters), tests, seed. `client/` React 18 + Vite + React Router. `docs/` Postman collection. See `USER_MANUAL.md` for the step-by-step guide and `CHANGELOG.md` for what changed.

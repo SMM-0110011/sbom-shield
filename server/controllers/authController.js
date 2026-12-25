@@ -1,73 +1,85 @@
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const createFailureLimiter = require("../middleware/failureLimiter");
+const { setSessionCookies, clearSessionCookies } = require("../middleware/cookies");
+const { signSessionToken } = require("../utils/tokens");
 
-const loginLimiter = createFailureLimiter({ max: 5, windowMs: 15 * 60 * 1000 });
+// Two limiters: one per email+IP pair, one per IP across all emails
+const pairLimiter = createFailureLimiter({ max: 5, windowMs: 15 * 60 * 1000 });
+const ipLimiter = createFailureLimiter({ max: 30, windowMs: 15 * 60 * 1000 });
 
-function signToken(user) {
-  return jwt.sign(
-    { id: user._id, email: user.email, name: user.name, role: user.role },
-    process.env.JWT_SECRET,
-    { expiresIn: "7d" }
-  );
+// Compared against when the email is unknown, so "no such user" takes as long as "wrong password"
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password-1", 10);
+
+const publicUser = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role });
+
+function startSession(req, res, user, status = 200) {
+  const token = signSessionToken(user._id);
+  const csrfToken = setSessionCookies(res, token);
+  const body = { user: publicUser(user), csrfToken };
+  // API clients (Postman, scripts) may ask for the token. The browser app never does.
+  if (req.headers["x-return-token"] === "true") body.token = token;
+  return res.status(status).json(body);
 }
 
-// Public signup ALWAYS assigns "developer" role (ignores any client-supplied role)
+// Public signup ALWAYS assigns the "developer" role; any client-supplied role is ignored
 async function register(req, res) {
   const { name, email, password } = req.body;
-  const existing = await User.findOne({ email: email.toLowerCase() });
+  const existing = await User.findOne({ email });
   if (existing) {
-    return res.status(409).json({ error: "Email already registered" });
+    return res.status(409).json({ error: "An account with that email already exists" });
   }
-
-  const passwordHash = await bcrypt.hash(password, 10);
-  const user = await User.create({
-    name,
-    email: email.toLowerCase(),
-    passwordHash,
-    role: "developer",
-  });
-
-  res.status(201).json({
-    token: signToken(user),
-    user: { id: user._id, name: user.name, email: user.email, role: user.role },
-  });
+  const passwordHash = await bcrypt.hash(password, 11);
+  const user = await User.create({ name, email, passwordHash, role: "developer" });
+  return startSession(req, res, user, 201);
 }
 
 async function login(req, res) {
   const { email, password } = req.body;
-  const key = `${req.ip}|${String(email || "").toLowerCase()}`;
-  const wait = loginLimiter.blockedFor(key);
+  const pairKey = `${req.ip}|${email}`;
+  const ipKey = String(req.ip);
+  const wait = Math.max(pairLimiter.blockedFor(pairKey), ipLimiter.blockedFor(ipKey));
   if (wait > 0) {
     res.set("Retry-After", String(Math.ceil(wait / 1000)));
     return res.status(429).json({
-      error: `Too many failed attempts. Try again in ${Math.ceil(wait / 60000)} minutes.`,
+      error: `Too many failed attempts. Try again in ${Math.max(1, Math.ceil(wait / 60000))} minute(s).`,
     });
   }
 
-  const user = await User.findOne({ email: String(email || "").toLowerCase() });
-  const match = user && (await bcrypt.compare(String(password || ""), user.passwordHash));
-  if (!match) {
-    loginLimiter.fail(key);
+  const user = await User.findOne({ email });
+  const match = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
+  if (!user || !match) {
+    pairLimiter.fail(pairKey);
+    ipLimiter.fail(ipKey);
     return res.status(401).json({ error: "Invalid email or password" });
   }
-  loginLimiter.reset(key);
-
-  res.json({
-    token: signToken(user),
-    user: { id: user._id, name: user.name, email: user.email, role: user.role },
-  });
+  pairLimiter.reset(pairKey);
+  return startSession(req, res, user);
 }
 
+async function logout(_req, res) {
+  clearSessionCookies(res);
+  res.json({ loggedOut: true });
+}
+
+// The session check the React app runs on every page load
 async function me(req, res) {
-  const user = await User.findById(req.user.id).select("name email role createdAt");
+  const user = await User.findById(req.user.id).select("name email role");
   if (!user) {
-    return res.status(401).json({ error: "User account no longer exists" });
+    clearSessionCookies(res);
+    return res.status(401).json({ error: "This account no longer exists." });
   }
-  res.json({
-    user: { id: user._id, name: user.name, email: user.email, role: user.role },
-  });
+  res.json({ user: publicUser(user) });
 }
 
-module.exports = { register, login, me, signToken };
+// Wraps the auth middleware: no cookie and no Bearer token is a normal "signed out" answer, not an error
+const { SESSION_COOKIE, parseCookies } = require("../middleware/cookies");
+function session(authMiddleware) {
+  return (req, res, next) => {
+    const hasBearer = (req.headers.authorization || "").startsWith("Bearer ");
+    if (!hasBearer && !parseCookies(req.headers.cookie)[SESSION_COOKIE]) return res.json({ user: null });
+    return authMiddleware(req, res, next);
+  };
+}
+
+module.exports = { register, login, logout, me, session };

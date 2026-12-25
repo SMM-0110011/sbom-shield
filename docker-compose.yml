@@ -1,28 +1,42 @@
+# Production-style stack: nginx (web) -> Express (server) -> MongoDB (private network, password protected)
+# Usage: copy .env.example to .env, fill in the values, then run: docker compose up --build
 services:
   mongo:
     image: mongo:7
-    ports:
-      - "27017:27017"
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-sbom}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?set MONGO_PASSWORD in .env}
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # no "ports": the database is reachable only from other containers
 
   server:
     build: ./server
-    ports:
-      - "5000:5000"
+    restart: unless-stopped
     environment:
-      - PORT=5000
-      - MONGO_URI=mongodb://mongo:27017/sbomshield
-      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET}
+      PORT: 5000
+      NODE_ENV: production
+      MONGO_URI: mongodb://${MONGO_USER:-sbom}:${MONGO_PASSWORD}@mongo:27017/sbomshield?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -hex 32)}
+      CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: 1
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
 
-  client:
+  web:
     build: ./client
+    restart: unless-stopped
     ports:
-      - "5173:5173"
-    environment:
-      - API_URL=http://server:5000
+      - "8080:80"
     depends_on:
       - server
 
