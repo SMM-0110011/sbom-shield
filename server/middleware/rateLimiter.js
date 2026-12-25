@@ -1,9 +1,4 @@
-function createRateLimiter({
-  max = 120,
-  windowMs = 60 * 1000,
-  message = "Too many requests. Please try again later.",
-  keyFn = (req) => req.ip || req.socket?.remoteAddress || "unknown",
-} = {}) {
+function createRateLimiter({ max = 120, windowMs = 60 * 1000, message = "Too many requests. Please try again later." } = {}) {
   const hits = new Map();
 
   function cleanup(now) {
@@ -16,7 +11,7 @@ function createRateLimiter({
     const now = Date.now();
     if (hits.size > 5000) cleanup(now);
 
-    const key = keyFn(req);
+    const key = req.ip || req.socket?.remoteAddress || "unknown";
     let entry = hits.get(key);
     if (!entry || now >= entry.resetAt) {
       entry = { count: 0, resetAt: now + windowMs };

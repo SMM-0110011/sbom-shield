@@ -1,75 +1,138 @@
 const Scan = require("../models/Scan");
 const Finding = require("../models/Finding");
 const parseDependencyInput = require("./parseLockfile");
-const { queryOsvBatchDetailed } = require("./osvClient");
-const { analyze } = require("./analyze");
+const evaluateLicense = require("./licenseEvaluator");
+const queryOsvBatch = require("./osvClient");
+const httpError = require("./httpError");
 
-const MAX_SNAPSHOT_CHARS = 500000;
-const MAX_INVENTORY = 20000;
+async function executeScan({ project, rawText, userId, fileName, sourceType }) {
+  let parsed;
+  try {
+    parsed = parseDependencyInput(rawText, fileName);
+  } catch {
+    // A file that cannot be read is the sender's mistake (400), not a server fault (500)
+    throw httpError(400, `${fileName || "The file"} could not be read as a supported dependency file`);
+  }
+  const { format, ecosystem, packages } = parsed;
+  if (!packages || packages.length === 0) {
+    throw httpError(422, `No dependencies were found in ${fileName || "the file"}`);
+  }
+  const vulnMap = await queryOsvBatch(packages);
 
-// Parses, enriches and saves one scan. Nothing is written until OSV has answered for every package,
-// so a failed lookup never leaves a half-finished or falsely clean scan behind.
-async function executeScan({ project, rawText, userId, fileName, sourceType, skipIfUnchanged = false }) {
-  const name = fileName || "package-lock.json";
-  const parsed = parseDependencyInput(rawText, name);
-  const { vulnMap, warnings: intelWarnings } = await queryOsvBatchDetailed(parsed.packages);
+  const priorFindings = await Finding.find({ projectId: project._id })
+    .select("packageName installedVersion cveId status remediationNote updatedByName updatedByRole")
+    .sort({ updatedAt: -1 })
+    .lean();
 
-  // Triage state is carried forward from the previous scan of the same file
-  const prevScan = await Scan.findOne({ projectId: project._id, fileName: name })
-    .sort({ scannedAt: -1 })
-    .select("_id signature");
-  const prevFindings = prevScan ? await Finding.find({ scanId: prevScan._id }).lean() : null;
-
-  const analysis = analyze({
-    packages: parsed.packages,
-    vulnMap,
-    allowedLicenses: project.allowedLicenses,
-    prevFindings,
-    policy: project,
-    ecosystem: parsed.ecosystem,
-  });
-
-  if (skipIfUnchanged && prevScan && prevScan.signature === analysis.signature) {
-    return { scan: prevScan, unchanged: true, findingsCount: 0, gate: analysis.gate };
+  const carryOver = new Map();
+  for (const pf of priorFindings) {
+    const k = `${pf.packageName}@${pf.installedVersion}::${pf.cveId || "LICENSE"}`;
+    if (!carryOver.has(k)) {
+      carryOver.set(k, {
+        // still detected means it was not actually patched
+        status: pf.status === "patched" ? "open" : pf.status,
+        remediationNote: pf.remediationNote,
+        updatedByName: pf.updatedByName,
+        updatedByRole: pf.updatedByRole,
+      });
+    }
   }
 
-  const warnings = [...parsed.warnings, ...intelWarnings];
-  if (parsed.packages.length > MAX_INVENTORY) {
-    warnings.push(`Only the first ${MAX_INVENTORY} packages are kept in the SBOM export.`);
-  }
+  const severityCounts = { critical: 0, high: 0, medium: 0, low: 0 };
+  let directCount = 0;
+  let transitiveCount = 0;
+  let licenseRiskCount = 0;
+  let kevCount = 0;
 
-  const scanDoc = await Scan.create({
+  const scan = await Scan.create({
     projectId: project._id,
     scannedBy: userId || project.ownerId,
-    sourceType: parsed.format === "cyclonedx" ? "cyclonedx" : sourceType || "upload",
-    ecosystem: parsed.ecosystem,
-    format: parsed.format,
-    fileName: name,
-    ...analysis.summary,
-    warnings,
-    signature: analysis.signature,
-    diff: analysis.diff ? { ...analysis.diff, previousScanId: prevScan?._id } : undefined,
-    gate: analysis.gate,
-    rawSnapshot: rawText.length < MAX_SNAPSHOT_CHARS ? rawText : "",
-    inventory: analysis.inventory.slice(0, MAX_INVENTORY),
+    sourceType: format === "cyclonedx" ? "cyclonedx" : sourceType || "upload",
+    ecosystem,
+    fileName: fileName || "package-lock.json",
+    totalPackages: packages.length,
+    rawSnapshot: rawText.length < 500000 ? rawText : "",
   });
 
-  try {
-    if (analysis.findings.length > 0) {
-      await Finding.insertMany(
-        analysis.findings.map((f) => ({ ...f, scanId: scanDoc._id, projectId: project._id }))
-      );
+  const findingDocs = [];
+  for (const pkg of packages) {
+    if (pkg.dependencyType === "direct") directCount++;
+    else transitiveCount++;
+
+    const licenseRisk = evaluateLicense(pkg.license, project.allowedLicenses);
+    if (licenseRisk === "high") licenseRiskCount++;
+
+    const key = `${pkg.ecosystem || "npm"}::${pkg.name}@${pkg.version}`;
+    const vulns = vulnMap.get(key) || [];
+
+    if (vulns.length === 0) {
+      if (licenseRisk !== "low") {
+        const prev = carryOver.get(`${pkg.name}@${pkg.version}::LICENSE`);
+        findingDocs.push({
+          scanId: scan._id,
+          projectId: project._id,
+          ecosystem: pkg.ecosystem || ecosystem,
+          packageName: pkg.name,
+          installedVersion: pkg.version,
+          dependencyType: pkg.dependencyType,
+          parentPackage: pkg.parentPackage,
+          license: pkg.license,
+          licenseRisk,
+          severity: "none",
+          severityRank: Finding.rankOf("none"),
+          advisorySummary: "License policy review required",
+          status: prev ? prev.status : "open",
+          remediationNote: prev ? prev.remediationNote : "",
+          updatedByName: prev ? prev.updatedByName : "",
+          updatedByRole: prev ? prev.updatedByRole : "",
+        });
+      }
+    } else {
+      for (const v of vulns) {
+        if (severityCounts[v.severity] !== undefined) severityCounts[v.severity]++;
+        if (v.isKev) kevCount++;
+        const prev = carryOver.get(`${pkg.name}@${pkg.version}::${v.cveId}`);
+        findingDocs.push({
+          scanId: scan._id,
+          projectId: project._id,
+          ecosystem: pkg.ecosystem || ecosystem,
+          packageName: pkg.name,
+          installedVersion: pkg.version,
+          dependencyType: pkg.dependencyType,
+          parentPackage: pkg.parentPackage,
+          license: pkg.license,
+          licenseRisk,
+          cveId: v.cveId,
+          severity: v.severity,
+          severityRank: Finding.rankOf(v.severity),
+          isKev: v.isKev || false,
+          epssScore: v.epssScore || 0,
+          advisorySummary: v.summary,
+          fixedVersion: v.fixedVersion,
+          status: prev ? prev.status : "open",
+          remediationNote: prev ? prev.remediationNote : "",
+          updatedByName: prev ? prev.updatedByName : "",
+          updatedByRole: prev ? prev.updatedByRole : "",
+        });
+      }
     }
-  } catch (err) {
-    await Scan.deleteOne({ _id: scanDoc._id });
-    throw err;
   }
 
-  // The response never carries the raw file or the full package list
-  const scan = scanDoc.toObject();
-  delete scan.rawSnapshot;
-  delete scan.inventory;
-  return { scan, findingsCount: analysis.findings.length, gate: analysis.gate };
+  if (findingDocs.length > 0) {
+    await Finding.insertMany(findingDocs);
+  }
+
+  scan.directCount = directCount;
+  scan.transitiveCount = transitiveCount;
+  scan.severityCounts = severityCounts;
+  scan.licenseRiskCount = licenseRiskCount;
+  scan.kevCount = kevCount;
+  await scan.save();
+
+  const alertKeys = findingDocs
+    .filter((f) => f.cveId && (f.severity === "critical" || f.isKev))
+    .map((f) => `${f.packageName}@${f.installedVersion}::${f.cveId}`);
+  return { scan, findingsCount: findingDocs.length, alertKeys };
 }
 
 module.exports = executeScan;

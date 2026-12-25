@@ -1,51 +1,29 @@
-process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret-test-secret-test-secret-123456";
-process.env.OSV_RETRY_DELAY_MS = "0";
+// Test helpers: run the real Express app on a random port, with the database models replaced by stubs
+process.env.JWT_SECRET = "test-secret-test-secret-test-secret-123456";
+process.env.CORS_ORIGIN = "http://localhost:5173";
 
-function makeRes() {
-  const headers = {};
-  return {
-    statusCode: 200,
-    headers,
-    body: null,
-    headersSent: false,
-    setHeader(k, v) { headers[k] = v; },
-    set(k, v) { headers[k] = v; },
-    status(code) { this.statusCode = code; return this; },
-    json(payload) { this.body = payload; this.headersSent = true; return this; },
-    send(payload) { this.body = payload; this.headersSent = true; return this; },
-  };
+const jwt = require("jsonwebtoken");
+const createApp = require("../app");
+
+async function startServer() {
+  const app = createApp();
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return { base, close: () => new Promise((r) => server.close(r)) };
 }
 
-// Stand-in for a Mongoose query: every builder method returns itself, and awaiting it gives `result`
-function chain(result) {
-  const c = {
-    sort: () => c, skip: () => c, limit: () => c, select: () => c, populate: () => c, lean: () => c,
-    then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
-  };
-  return c;
+function tokenFor(id, extra = {}, secret = process.env.JWT_SECRET) {
+  return jwt.sign({ id, tv: 0, ...extra }, secret, { algorithm: "HS256", expiresIn: "1h" });
 }
 
-const ID = (n) => String(n).padStart(24, "0");
+const ID = "64b7f0c2a1b2c3d4e5f60001";
+const ID2 = "64b7f0c2a1b2c3d4e5f60002";
 
-function fakeProject(over = {}) {
-  return {
-    _id: ID(100),
-    name: "Demo",
-    ownerId: ID(1),
-    members: [{ userId: ID(2), name: "Dev", email: "dev@x.io", role: "developer" }],
-    allowedLicenses: ["MIT"],
-    webhookUrl: "https://hooks.slack.com/services/T/B/secret",
-    ciApiKeyPrefix: "sbom_abcdef",
-    ciApiKeyHash: "hash",
-    gateSeverity: "critical",
-    gateIgnoreAccepted: true,
-    toObject() { const { toObject, ...rest } = this; return JSON.parse(JSON.stringify(rest)); },
-    ...over,
-  };
+// findById(...).select(...).lean() chain used by the auth middleware
+function userLookup(user) {
+  return () => ({ select: () => ({ lean: async () => user }) });
 }
 
-const OWNER = { id: ID(1), name: "Owner", email: "o@x.io", role: "developer" };
-const DEV = { id: ID(2), name: "Dev", email: "dev@x.io", role: "developer" };
-const OUTSIDER = { id: ID(9), name: "Eve", email: "eve@x.io", role: "developer" };
-
-module.exports = { makeRes, chain, ID, fakeProject, OWNER, DEV, OUTSIDER };
+module.exports = { startServer, tokenFor, userLookup, ID, ID2 };

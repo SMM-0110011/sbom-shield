@@ -1,27 +1,26 @@
-const { isAllowedWebhook, parseGithubRepo } = require("../utils/urls");
-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const VALID_FINDING_STATUSES = ["open", "in_progress", "patched", "accepted_risk"];
+const WEBHOOK_REGEX = /^https:\/\/(hooks\.slack\.com|discord\.com|discordapp\.com)\//;
 const VALID_SEVERITIES = ["critical", "high", "medium", "low", "none"];
-const VALID_GATE_SEVERITIES = ["critical", "high", "medium"];
-const VALID_ROLES = ["developer", "security_lead"];
+const VALID_FINDING_STATUSES = ["open", "in_progress", "patched", "accepted_risk"];
 
 function isValidEmail(email) {
   return EMAIL_REGEX.test(String(email || "").trim().toLowerCase());
 }
 
-// bcrypt only reads the first 72 bytes, so longer passwords are rejected instead of silently truncated
+// At least 8 characters with a letter and a number; capped so bcrypt is not fed huge inputs
 function passwordProblem(password) {
   if (password.length < 8) return "Password must be at least 8 characters long";
-  if (Buffer.byteLength(password) > 72) return "Password must be 72 bytes or fewer";
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-    return "Password must contain at least one letter and one number";
-  }
+  if (password.length > 72) return "Password must be 72 characters or fewer";
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Password must contain at least one letter and one number";
   return "";
 }
 
-function bad(res, message) {
-  return res.status(400).json({ error: message });
+function validateChangePassword(req, res, next) {
+  const newPassword = String(req.body?.newPassword || "");
+  if (!req.body?.currentPassword) return res.status(400).json({ error: "Current password is required" });
+  const weak = passwordProblem(newPassword);
+  if (weak) return res.status(400).json({ error: weak.replace("Password", "New password") });
+  next();
 }
 
 function validateRegister(req, res, next) {
@@ -29,107 +28,46 @@ function validateRegister(req, res, next) {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
 
-  if (!name || name.length < 2) return bad(res, "Full name (at least 2 characters) is required");
-  if (name.length > 80) return bad(res, "Name must be 80 characters or fewer");
-  if (!isValidEmail(email)) return bad(res, "Please enter a valid email address");
-  const problem = passwordProblem(password);
-  if (problem) return bad(res, problem);
-
-  req.body = { name, email, password };
+  if (!name || name.length < 2) {
+    return res.status(400).json({ error: "Full name (at least 2 characters) is required" });
+  }
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: "Please enter a valid email address" });
+  }
+  const weak = passwordProblem(password);
+  if (weak) return res.status(400).json({ error: weak });
+  req.body.name = name;
+  req.body.email = email;
   next();
 }
 
 function validateLogin(req, res, next) {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
-  if (!isValidEmail(email)) return bad(res, "Please enter a valid email address");
-  if (!password) return bad(res, "Password is required");
-  req.body = { email, password };
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: "Please enter a valid email address" });
+  }
+  if (!password) {
+    return res.status(400).json({ error: "Password is required" });
+  }
+  if (password.length > 72) {
+    return res.status(401).json({ error: "Invalid email or password" });
+  }
+  req.body.email = email;
   next();
 }
 
 function validateProjectCreate(req, res, next) {
   const name = String(req.body?.name || "").trim();
-  if (!name || name.length < 2) return bad(res, "Project name (at least 2 characters) is required");
-  if (name.length > 80) return bad(res, "Project name must be 80 characters or fewer");
-  req.body = { name, description: String(req.body?.description || "").trim().slice(0, 400) };
-  next();
-}
-
-// Builds a clean update object from only the fields the client is allowed to change
-function validateProjectUpdate(req, res, next) {
-  const b = req.body || {};
-  const clean = {};
-
-  if (b.name !== undefined) {
-    const name = String(b.name).trim();
-    if (name.length < 2 || name.length > 80) return bad(res, "Project name must be 2 to 80 characters");
-    clean.name = name;
+  if (!name || name.length < 2) {
+    return res.status(400).json({ error: "Project name (at least 2 characters) is required" });
   }
-  if (b.description !== undefined) clean.description = String(b.description).trim().slice(0, 400);
-  if (b.allowedLicenses !== undefined) {
-    if (!Array.isArray(b.allowedLicenses) || b.allowedLicenses.length > 50) {
-      return bad(res, "allowedLicenses must be a list of at most 50 SPDX identifiers");
-    }
-    const list = b.allowedLicenses.map((s) => String(s).trim()).filter(Boolean);
-    if (list.some((s) => s.length > 60 || !/^[A-Za-z0-9.+\-]+$/.test(s))) {
-      return bad(res, "Licenses must be SPDX identifiers such as MIT or Apache-2.0");
-    }
-    clean.allowedLicenses = list;
+  if (name.length > 80) {
+    return res.status(400).json({ error: "Project name must be 80 characters or fewer" });
   }
-  if (b.autoMonitor !== undefined) clean.autoMonitor = Boolean(b.autoMonitor);
-  if (b.webhookUrl !== undefined) {
-    const url = String(b.webhookUrl).trim();
-    if (url && !isAllowedWebhook(url)) {
-      return bad(res, "Webhook must be a Slack (hooks.slack.com) or Discord incoming-webhook https URL");
-    }
-    clean.webhookUrl = url;
-  }
-  if (b.gateSeverity !== undefined) {
-    if (!VALID_GATE_SEVERITIES.includes(b.gateSeverity)) {
-      return bad(res, `gateSeverity must be one of: ${VALID_GATE_SEVERITIES.join(", ")}`);
-    }
-    clean.gateSeverity = b.gateSeverity;
-  }
-  if (b.gateIgnoreAccepted !== undefined) clean.gateIgnoreAccepted = Boolean(b.gateIgnoreAccepted);
-
-  req.body = clean;
-  next();
-}
-
-function validateInvite(req, res, next) {
-  const email = String(req.body?.email || "").trim().toLowerCase();
-  const role = req.body?.role === undefined ? "developer" : req.body.role;
-  if (!isValidEmail(email)) return bad(res, "Please enter a valid email address to invite");
-  if (!VALID_ROLES.includes(role)) return bad(res, `Role must be one of: ${VALID_ROLES.join(", ")}`);
-  req.body = { email, role };
-  next();
-}
-
-function validateGithubScan(req, res, next) {
-  const repo = parseGithubRepo(req.body?.repoUrl);
-  if (!repo) return bad(res, "Enter a valid GitHub repository URL, for example https://github.com/owner/repo");
-  req.githubRepo = repo;
-  next();
-}
-
-function validateFindingUpdate(req, res, next) {
-  const b = req.body || {};
-  const clean = {};
-  if (b.status !== undefined) {
-    if (!VALID_FINDING_STATUSES.includes(b.status)) {
-      return bad(res, `Invalid status. Allowed: ${VALID_FINDING_STATUSES.join(", ")}`);
-    }
-    clean.status = b.status;
-  }
-  if (b.remediationNote !== undefined) {
-    if (typeof b.remediationNote !== "string") return bad(res, "remediationNote must be text");
-    clean.remediationNote = b.remediationNote.trim().slice(0, 1000);
-  }
-  if (clean.status === undefined && clean.remediationNote === undefined) {
-    return bad(res, "Nothing to update. Send a status or a remediationNote");
-  }
-  req.body = clean;
+  req.body.name = name;
+  req.body.description = String(req.body?.description || "").trim().slice(0, 400);
   next();
 }
 
@@ -145,7 +83,7 @@ function parseAllowedOrigins(envValue) {
 function createCorsOriginValidator(envValue) {
   const allowed = new Set(parseAllowedOrigins(envValue));
   return function originValidator(origin, callback) {
-    // Non-browser tools (curl, Postman, CI runners) send no Origin header
+    // Allow non-browser tools (curl, Postman, CI runners) with no Origin header
     if (!origin) return callback(null, true);
     const normalized = String(origin).replace(/\/+$/, "");
     if (allowed.has(normalized)) return callback(null, true);
@@ -157,17 +95,15 @@ function createCorsOriginValidator(envValue) {
 
 module.exports = {
   EMAIL_REGEX,
+  WEBHOOK_REGEX,
   VALID_FINDING_STATUSES,
   VALID_SEVERITIES,
   isValidEmail,
   passwordProblem,
+  validateChangePassword,
   validateRegister,
   validateLogin,
   validateProjectCreate,
-  validateProjectUpdate,
-  validateInvite,
-  validateGithubScan,
-  validateFindingUpdate,
   parseAllowedOrigins,
   createCorsOriginValidator,
 };

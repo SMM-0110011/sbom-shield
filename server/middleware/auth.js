@@ -1,41 +1,68 @@
+const jwt = require("jsonwebtoken");
 const User = require("../models/User");
-const { verifySessionToken } = require("../utils/tokens");
-const { SESSION_COOKIE, CSRF_COOKIE, parseCookies, safeEqual } = require("./cookies");
 
+const COOKIE_NAME = "sbom_session";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-// Accepts the HttpOnly session cookie (browser) or an Authorization: Bearer token (Postman, scripts).
-// Cookie sessions must also send a matching x-csrf-token header on state-changing requests.
-async function authMiddleware(req, res, next) {
-  try {
-    const cookies = parseCookies(req.headers.cookie);
-    const header = req.headers.authorization || "";
-    const bearer = header.startsWith("Bearer ") ? header.slice(7) : null;
-    const token = bearer || cookies[SESSION_COOKIE];
-    if (!token) {
-      return res.status(401).json({ error: "Authentication required. Please log in." });
-    }
-
-    const viaCookie = !bearer;
-    if (viaCookie && !SAFE_METHODS.has(req.method)) {
-      const sent = req.headers["x-csrf-token"];
-      if (!sent || !cookies[CSRF_COOKIE] || !safeEqual(sent, cookies[CSRF_COOKIE])) {
-        return res.status(403).json({ error: "CSRF token missing or invalid. Refresh the page and try again." });
+function readCookie(req, name) {
+  const header = req.headers.cookie || "";
+  for (const part of header.split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return null;
       }
     }
+  }
+  return null;
+}
 
-    let decoded;
-    try {
-      decoded = verifySessionToken(token);
-    } catch {
-      return res.status(401).json({ error: "Session expired or invalid. Please log in again." });
-    }
+function cookieOptions() {
+  return {
+    httpOnly: true, // JavaScript on the page can never read the token
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production",
+    path: "/api",
+    maxAge: 8 * 60 * 60 * 1000,
+  };
+}
 
-    const user = await User.findById(decoded.sub).select("name email role");
-    if (!user) {
-      return res.status(401).json({ error: "This account no longer exists." });
-    }
-    req.user = { id: String(user._id), name: user.name, email: user.email, role: user.role };
+// Token comes from the HttpOnly cookie (browser) or an Authorization header (Postman, scripts).
+// Cookie requests that change data must also carry a custom header, which other websites cannot add (CSRF defence).
+// Returns { user } or { status, error }.
+async function resolveSession(req) {
+  const header = req.headers.authorization || "";
+  const bearer = header.startsWith("Bearer ") ? header.slice(7) : null;
+  const cookieToken = bearer ? null : readCookie(req, COOKIE_NAME);
+  const token = bearer || cookieToken;
+  if (!token) return { status: 401, error: "Authentication required" };
+
+  if (cookieToken && !SAFE_METHODS.has(req.method) && req.headers["x-requested-with"] !== "SBOMShield") {
+    return { status: 403, error: "Missing CSRF header" };
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+  } catch {
+    return { status: 401, error: "Invalid or expired token" };
+  }
+
+  // Re-read the account so deleted users and changed roles take effect immediately
+  const user = await User.findById(decoded.id).select("name email role tokenVersion").lean();
+  if (!user || (user.tokenVersion || 0) !== (decoded.tv || 0)) {
+    return { status: 401, error: "Session is no longer valid" };
+  }
+  return { user: { id: String(user._id), name: user.name, email: user.email, role: user.role } };
+}
+
+async function authMiddleware(req, res, next) {
+  try {
+    const session = await resolveSession(req);
+    if (!session.user) return res.status(session.status).json({ error: session.error });
+    req.user = session.user;
     next();
   } catch (err) {
     next(err);
@@ -43,3 +70,7 @@ async function authMiddleware(req, res, next) {
 }
 
 module.exports = authMiddleware;
+module.exports.COOKIE_NAME = COOKIE_NAME;
+module.exports.cookieOptions = cookieOptions;
+module.exports.readCookie = readCookie;
+module.exports.resolveSession = resolveSession;

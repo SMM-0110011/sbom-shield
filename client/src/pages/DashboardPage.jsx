@@ -1,234 +1,214 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "../api/client.js";
-import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { api } from "../api.js";
+import { useProjects } from "../context/ProjectContext.jsx";
 import ProjectBar from "../components/ProjectBar.jsx";
-import KpiCards from "../components/KpiCards.jsx";
-import SeverityChart from "../components/SeverityChart.jsx";
-import ScanSummary from "../components/ScanSummary.jsx";
+import KeyBanner from "../components/KeyBanner.jsx";
+import ScanControls from "../components/ScanControls.jsx";
+// The chart library is large, so it loads only when a scan is shown
+const ScanSummary = lazy(() => import("../components/ScanSummary.jsx"));
 import FindingsTable from "../components/FindingsTable.jsx";
 import FindingDrawer from "../components/FindingDrawer.jsx";
-import { EmptyState, LoadingState } from "../components/LoadingState.jsx";
+import { LoadingState, EmptyState } from "../components/LoadingState.jsx";
 
 const PAGE_SIZE = 25;
-const NO_BANNER = { type: "", text: "" };
-const EXPORTS = [
-  ["csv", "CSV", "csv"],
-  ["cyclonedx", "CycloneDX", "cdx.json"],
-  ["spdx", "SPDX", "spdx.json"],
-];
+const NO_FILTERS = { severity: "all", status: "all", q: "" };
 
 export default function DashboardPage() {
-  const { projects, loading: projectsLoading, loadError, selectedId } = useWorkspace();
-  const [githubUrl, setGithubUrl] = useState("");
+  const { projects, loading: projectsLoading, loadError, selectedProjectId } = useProjects();
+
   const [scans, setScans] = useState([]);
   const [selectedScanId, setSelectedScanId] = useState("");
-  const [scan, setScan] = useState(null);
-  const [findings, setFindings] = useState([]);
-  const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
-  const [filters, setFilters] = useState({ severity: "all", status: "all", q: "" });
-  const [page, setPage] = useState(1);
-  const [findingsLoading, setFindingsLoading] = useState(false);
+  const [scanData, setScanData] = useState(null);
+  const [scanLoading, setScanLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState(NO_BANNER);
+  const [banner, setBanner] = useState({ type: "", text: "" });
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [page, setPage] = useState(1);
   const [activeFinding, setActiveFinding] = useState(null);
 
-  // scan history for the selected project
+  // Wait until the user stops typing before asking the server to search
   useEffect(() => {
-    let cancelled = false;
-    setScans([]);
-    setSelectedScanId("");
-    setScan(null);
-    setFindings([]);
-    if (!selectedId) return undefined;
-    api(`/projects/${selectedId}/scans`)
-      .then((list) => {
-        if (cancelled) return;
-        setScans(list);
-        setSelectedScanId(list[0]?._id || "");
-      })
-      .catch((err) => !cancelled && setBanner({ type: "error", text: err.message }));
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId]);
+    const t = setTimeout(() => setDebouncedQ(filters.q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [filters.q]);
 
-  // findings for the selected scan, filtered and paged by the server
+  const loadScans = useCallback(
+    async (preferId) => {
+      if (!selectedProjectId) {
+        setScans([]);
+        setSelectedScanId("");
+        setScanData(null);
+        return;
+      }
+      const r = await api(`/projects/${selectedProjectId}/scans`);
+      if (!r.ok) {
+        setBanner({ type: "error", text: r.data?.error || "Failed to fetch scan history." });
+        return;
+      }
+      setScans(r.data);
+      setSelectedScanId((prev) => preferId || (r.data.some((s) => s._id === prev) ? prev : r.data[0]?._id || ""));
+      if (r.data.length === 0) setScanData(null);
+    },
+    [selectedProjectId]
+  );
+
   useEffect(() => {
-    if (!selectedScanId) return undefined;
+    setFilters(NO_FILTERS);
+    setPage(1);
+    loadScans();
+  }, [loadScans]);
+
+  // Findings for the chosen scan: the server filters, sorts and pages
+  useEffect(() => {
+    if (!selectedScanId) return;
     let cancelled = false;
-    setFindingsLoading(true);
+    setScanLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
     if (filters.severity !== "all") params.set("severity", filters.severity);
     if (filters.status !== "all") params.set("status", filters.status);
-    if (filters.q.trim()) params.set("q", filters.q.trim());
-    api(`/scans/${selectedScanId}?${params}`)
-      .then((data) => {
-        if (cancelled) return;
-        setScan(data.scan);
-        setFindings(data.findings);
-        setPagination(data.pagination);
-      })
-      .catch((err) => !cancelled && setBanner({ type: "error", text: err.message }))
-      .finally(() => !cancelled && setFindingsLoading(false));
+    if (debouncedQ) params.set("q", debouncedQ);
+    api(`/scans/${selectedScanId}?${params}`).then((r) => {
+      if (cancelled) return;
+      setScanLoading(false);
+      if (r.ok && r.data?.scan) setScanData(r.data);
+      else setBanner({ type: "error", text: r.data?.error || "Failed to load scan findings." });
+    });
     return () => {
       cancelled = true;
     };
-  }, [selectedScanId, page, filters]);
+  }, [selectedScanId, page, filters.severity, filters.status, debouncedQ]);
 
-  const changeFilters = useCallback((next) => {
-    setFilters(next);
+  function changeFilters(patch) {
+    setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
-  }, []);
+  }
 
-  function afterNewScan(newScans) {
-    setScans((prev) => [...newScans, ...prev]);
+  function selectScan(id) {
+    setSelectedScanId(id);
     setPage(1);
-    setSelectedScanId(newScans[0]._id);
   }
 
   async function handleUpload(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !selectedId) return;
+    if (!file || !selectedProjectId) return;
     setBusy(true);
-    setBanner(NO_BANNER);
-    try {
-      const form = new FormData();
-      form.append("lockfile", file);
-      const data = await api(`/scans/${selectedId}`, { method: "POST", form });
-      afterNewScan([data.scan]);
-      setBanner({ type: "success", text: `Scanned ${file.name} (${data.scan.totalPackages} packages).` });
-    } catch (err) {
-      setBanner({ type: "error", text: err.message });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleGithub(e) {
-    e.preventDefault();
-    if (!githubUrl.trim() || !selectedId) {
-      setBanner({ type: "error", text: "Select a project and enter a GitHub repository URL." });
+    setBanner({ type: "", text: "" });
+    const form = new FormData();
+    form.append("lockfile", file);
+    const r = await api(`/scans/${selectedProjectId}`, { method: "POST", form });
+    setBusy(false);
+    if (!r.ok) {
+      setBanner({ type: "error", text: r.data?.error || "Scan failed." });
       return;
     }
+    setPage(1);
+    await loadScans(r.data.scan._id);
+    setBanner({ type: "success", text: `Scanned ${file.name} (${r.data.scan.totalPackages} packages).` });
+  }
+
+  async function handleGithub(repoUrl) {
     setBusy(true);
-    setBanner(NO_BANNER);
-    try {
-      const data = await api(`/scans/${selectedId}/github`, { method: "POST", body: { repoUrl: githubUrl.trim() } });
-      if (data.scans?.length) {
-        afterNewScan(data.scans);
-        setGithubUrl("");
-        setBanner({ type: "success", text: `Scanned ${data.scans.length} manifest(s) from GitHub.` });
-      }
-    } catch (err) {
-      setBanner({ type: "error", text: err.message });
-    } finally {
-      setBusy(false);
+    setBanner({ type: "", text: "" });
+    const r = await api(`/scans/${selectedProjectId}/github`, { method: "POST", body: { repoUrl } });
+    setBusy(false);
+    if (!r.ok) {
+      setBanner({ type: "error", text: r.data?.error || "GitHub scan failed." });
+      return false;
     }
+    setPage(1);
+    await loadScans(r.data.scans[0]._id);
+    const warn = r.data.warnings?.length ? ` Notes: ${r.data.warnings.join("; ")}` : "";
+    setBanner({ type: "success", text: `Scanned ${r.data.scans.length} manifest(s) from GitHub.${warn}` });
+    return true;
   }
 
   async function handleDeleteScan() {
     if (!selectedScanId || !window.confirm("Delete this scan and all its findings?")) return;
-    try {
-      await api(`/scans/${selectedScanId}`, { method: "DELETE" });
-      const rest = scans.filter((s) => s._id !== selectedScanId);
-      setScans(rest);
-      setSelectedScanId(rest[0]?._id || "");
-      if (rest.length === 0) {
-        setScan(null);
-        setFindings([]);
-      }
-      setBanner({ type: "success", text: "Scan deleted." });
-    } catch (err) {
-      setBanner({ type: "error", text: err.message });
+    const r = await api(`/scans/${selectedScanId}`, { method: "DELETE" });
+    if (!r.ok) {
+      setBanner({ type: "error", text: r.data?.error || "Could not delete scan." });
+      return;
     }
+    setScanData(null);
+    setSelectedScanId("");
+    await loadScans();
+    setBanner({ type: "success", text: "Scan deleted." });
   }
 
-  async function handleExport([format, , ext]) {
-    try {
-      const res = await api(`/scans/${selectedScanId}/export?format=${format}`, { raw: true });
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `sbomshield-${selectedScanId}.${ext}`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setBanner({ type: "error", text: err.message });
+  async function handleExport(format) {
+    const r = await api(`/scans/${selectedScanId}/export?format=${format}`, { raw: true });
+    if (!r.ok) {
+      setBanner({ type: "error", text: "Export failed." });
+      return;
     }
+    const url = URL.createObjectURL(await r.res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sbomshield-${selectedScanId}.${format === "cyclonedx" ? "cdx.json" : "csv"}`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   function handleFindingUpdated(updated) {
     setActiveFinding(updated);
-    setFindings((prev) => prev.map((f) => (f._id === updated._id ? updated : f)));
+    setScanData((prev) => (prev ? { ...prev, findings: prev.findings.map((f) => (f._id === updated._id ? updated : f)) } : prev));
   }
 
   return (
     <>
       {banner.text && (
-        <div className={`alert ${banner.type === "error" ? "alert-error" : "alert-success"}`} role="status">
+        <div className={`alert ${banner.type === "error" ? "alert-error" : "alert-success"}`} role={banner.type === "error" ? "alert" : "status"}>
           <span>{banner.text}</span>
-          <button className="banner-close" aria-label="Dismiss" onClick={() => setBanner(NO_BANNER)}>×</button>
+          <button className="banner-close" aria-label="Dismiss" onClick={() => setBanner({ type: "", text: "" })}>×</button>
         </div>
       )}
-      {loadError && <div className="alert alert-error" role="alert">{loadError}</div>}
-
+      <KeyBanner />
       <ProjectBar onMessage={setBanner} />
 
       {projectsLoading ? (
         <LoadingState message="Loading your projects..." />
+      ) : loadError ? (
+        <div className="alert alert-error" role="alert">{loadError}</div>
       ) : projects.length === 0 ? (
         <EmptyState
           title="Welcome to SBOMShield"
-          description="Create your first project above, then upload a lockfile (npm, Yarn, Bun, Poetry, Pipenv, pip, Go, Maven, CycloneDX) or scan a GitHub repository."
+          description="Create your first project above, then upload a lockfile (npm, Bun, pip, Go, Maven, CycloneDX) or scan a GitHub repository."
         />
       ) : (
         <>
-          <section className="scan-controls card">
-            <label className="btn-primary file-btn">
-              {busy ? "Scanning..." : "Upload Manifest"}
-              <input type="file" hidden accept=".json,.txt,.lock,.mod,.xml,.cdx,.toml" onChange={handleUpload} disabled={busy} />
-            </label>
-
-            <form onSubmit={handleGithub} className="inline-form grow">
-              <input type="url" aria-label="GitHub repository URL" placeholder="https://github.com/owner/repo" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} />
-              <button type="submit" className="btn-outline" disabled={busy}>Scan GitHub</button>
-            </form>
-
-            {scans.length > 0 && (
-              <div className="scan-actions">
-                <select aria-label="Scan" value={selectedScanId} onChange={(e) => { setPage(1); setSelectedScanId(e.target.value); }}>
-                  {scans.map((s) => (
-                    <option key={s._id} value={s._id}>{s.fileName} ({new Date(s.scannedAt).toLocaleDateString()})</option>
-                  ))}
-                </select>
-                {EXPORTS.map((x) => (
-                  <button key={x[0]} className="btn-outline" onClick={() => handleExport(x)}>{x[1]}</button>
-                ))}
-                <button className="btn-danger btn-sm" onClick={handleDeleteScan}>Delete Scan</button>
-              </div>
-            )}
-          </section>
-
-          {!scan ? (
-            scans.length === 0 ? (
-              <EmptyState title="No scans in this project yet" description="Upload a dependency lockfile or paste a GitHub repository URL to analyze vulnerabilities and license risks." />
-            ) : (
+          <ScanControls
+            busy={busy}
+            scans={scans}
+            selectedScanId={selectedScanId}
+            onSelectScan={selectScan}
+            onUpload={handleUpload}
+            onGithub={handleGithub}
+            onExport={handleExport}
+            onDelete={handleDeleteScan}
+          />
+          {!scanData ? (
+            scanLoading ? (
               <LoadingState message="Loading scan..." />
+            ) : (
+              <EmptyState
+                title="No scans in this project yet"
+                description="Upload a dependency lockfile or paste a GitHub repository URL to analyze vulnerabilities and license risks."
+              />
             )
           ) : (
             <>
-              <ScanSummary scan={scan} />
-              <KpiCards scan={scan} />
-              <SeverityChart counts={scan.severityCounts} />
+              <Suspense fallback={<LoadingState message="Loading charts..." />}>
+                <ScanSummary scan={scanData.scan} />
+              </Suspense>
               <FindingsTable
-                findings={findings}
-                total={pagination.total}
-                loading={findingsLoading}
+                findings={scanData.findings}
+                pagination={scanData.pagination}
+                loading={scanLoading}
                 filters={filters}
-                setFilters={changeFilters}
-                pagination={pagination}
-                onPage={setPage}
+                onFilterChange={changeFilters}
+                onPageChange={setPage}
                 onSelectFinding={setActiveFinding}
               />
             </>

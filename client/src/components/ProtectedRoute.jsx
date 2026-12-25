@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { LoadingState } from "./LoadingState.jsx";
 
-// Only signed-in users reach the pages inside this route
+// Wraps every page that needs a logged-in user; the server still checks the cookie on every API call
 export default function ProtectedRoute() {
   const { isAuthenticated, checkingSession } = useAuth();
   const location = useLocation();

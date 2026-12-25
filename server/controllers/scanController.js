@@ -4,48 +4,59 @@ const Finding = require("../models/Finding");
 const findManifests = require("../utils/githubManifests");
 const executeScan = require("../utils/runScan");
 const { sendWebhookAlert } = require("../utils/monitorJob");
-const { toCsv, toCycloneDx, toSpdx } = require("../utils/exporters");
-const { VALID_FINDING_STATUSES, VALID_SEVERITIES } = require("../middleware/validate");
-const { hasAccess, canAdminProject, recordActivity, escapeRegex } = require("./projectController");
+const parseGithubUrl = require("../utils/githubUrl");
+const { VALID_SEVERITIES, VALID_FINDING_STATUSES } = require("../middleware/validate");
+const { hashCiKey } = require("../utils/apiKey");
+const { hasAccess, canAdminProject, recordActivity } = require("./projectController");
 
-function webhookLine(scan, gate) {
-  const failures = gate?.reasons?.length ? `Gate failed: ${gate.reasons.join(", ")}.` : "";
-  return failures;
+// Keys are stored hashed. A project created before 2.6.1 still holds a plain-text key:
+// it is accepted once, converted to a hash, and the plain value is deleted.
+async function findProjectByCiKey(plain) {
+  const hash = hashCiKey(plain);
+  const found = await Project.findOne({ ciKeyHash: hash });
+  if (found) return found;
+  const legacy = await Project.collection.findOne({ ciApiKey: plain }, { projection: { _id: 1 } });
+  if (!legacy) return null;
+  await Project.collection.updateOne(
+    { _id: legacy._id },
+    { $set: { ciKeyHash: hash, ciKeyPrefix: plain.slice(0, 11) }, $unset: { ciApiKey: "" } }
+  );
+  return Project.findById(legacy._id);
 }
 
 async function ciScan(req, res) {
-  const apiKey = String(req.headers["x-api-key"] || "");
+  const apiKey = req.headers["x-api-key"];
   if (!apiKey) return res.status(401).json({ error: "Missing x-api-key header" });
 
-  let project = await Project.findOne({ ciApiKeyHash: Project.hashCiKey(apiKey) });
-  if (!project) {
-    // keys created before 2.6 were stored in plain text; the first use converts them to a hash
-    project = await Project.findOne({ ciApiKey: apiKey }).select("+ciApiKey");
-    if (project) {
-      project.ciApiKeyHash = Project.hashCiKey(apiKey);
-      project.ciApiKeyPrefix = apiKey.slice(0, 10);
-      project.ciApiKey = undefined;
-      await project.save();
-    }
-  }
+  const project = await findProjectByCiKey(String(apiKey));
   if (!project) return res.status(403).json({ error: "Invalid CI API key" });
-  if (!req.file) return res.status(400).json({ error: "A dependency file is required in the 'lockfile' field" });
+  if (!req.file) return res.status(400).json({ error: "lockfile is required" });
 
-  const { scan, gate } = await executeScan({
+  const rawText = req.file.buffer.toString("utf-8");
+  const { scan } = await executeScan({
     project,
-    rawText: req.file.buffer.toString("utf-8"),
+    rawText,
     fileName: req.file.originalname,
     sourceType: "ci",
   });
 
-  if (!gate.passed && project.webhookUrl) {
-    await sendWebhookAlert(project.webhookUrl, project.name, scan, webhookLine(scan, gate));
+  const failed = scan.severityCounts.critical > 0 || scan.kevCount > 0 || scan.licenseRiskCount > 0;
+  if (failed && project.webhookUrl) {
+    await sendWebhookAlert(project.webhookUrl, project.name, scan);
   }
-  return res.status(gate.passed ? 200 : 422).json({
-    gate: gate.passed ? "passed" : "failed",
-    reason: gate.passed ? "All quality gates passed" : `Blocked: ${gate.reasons.join("; ")}`,
-    scan,
+  return res.status(failed ? 422 : 200).json({
+    gate: failed ? "failed" : "passed",
+    reason: failed
+      ? `Blocked: ${scan.severityCounts.critical} critical CVEs, ${scan.kevCount} known-exploited, ${scan.licenseRiskCount} high-risk licenses`
+      : "All quality gates passed",
+    scan: await withoutSnapshot(scan),
   });
+}
+
+async function withoutSnapshot(scan) {
+  const obj = scan.toObject ? scan.toObject() : { ...scan };
+  delete obj.rawSnapshot;
+  return obj;
 }
 
 async function listScans(req, res) {
@@ -55,39 +66,40 @@ async function listScans(req, res) {
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
 
+  // rawSnapshot is excluded by the schema, so lists stay small; scannedBy is populated for display
   const scans = await Scan.find({ projectId: project._id })
+    .populate("scannedBy", "name")
     .sort({ scannedAt: -1 })
     .skip((page - 1) * limit)
-    .limit(limit)
-    .populate("scannedBy", "name")
-    .lean();
-  res.json(scans.map(({ scannedBy, ...rest }) => ({ ...rest, scannedByName: scannedBy?.name || "" })));
+    .limit(limit);
+  res.json(scans);
 }
 
 async function uploadScan(req, res) {
   const project = await Project.findById(req.params.projectId);
   if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Project not found" });
-  if (!req.file) return res.status(400).json({ error: "A dependency file is required in the 'lockfile' field" });
+  if (!req.file) return res.status(400).json({ error: "Dependency file is required" });
 
+  const rawText = req.file.buffer.toString("utf-8");
   const result = await executeScan({
     project,
-    rawText: req.file.buffer.toString("utf-8"),
+    rawText,
     userId: req.user.id,
     fileName: req.file.originalname,
     sourceType: "upload",
   });
   await recordActivity(project, req, "ran a file scan", req.file.originalname);
-  if (result.scan.diff?.newAlerts?.length > 0 && project.webhookUrl) {
-    await sendWebhookAlert(project.webhookUrl, project.name, result.scan, "New Critical/KEV findings since the previous scan.");
+  if ((result.scan.severityCounts.critical > 0 || result.scan.kevCount > 0) && project.webhookUrl) {
+    await sendWebhookAlert(project.webhookUrl, project.name, result.scan);
   }
-  res.status(201).json(result);
+  res.status(201).json({ scan: await withoutSnapshot(result.scan), findingsCount: result.findingsCount });
 }
 
 async function githubScan(req, res) {
   const project = await Project.findById(req.params.projectId);
   if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Project not found" });
 
-  const { owner, repo } = req.githubRepo;
+  const { owner, repo } = parseGithubUrl(req.body.repoUrl);
   const { files, warnings } = await findManifests(owner, repo);
   const scans = [];
   for (const file of files) {
@@ -99,59 +111,63 @@ async function githubScan(req, res) {
         fileName: `${owner}/${repo}/${file.path}`,
         sourceType: "github",
       });
-      scans.push(scan);
+      scans.push(await withoutSnapshot(scan));
     } catch (err) {
-      // an outage aborts the whole request; a bad individual file is reported and skipped
-      if (err.status === 502) throw err;
       warnings.push(`${file.path}: ${err.message}`);
     }
   }
   if (scans.length === 0) {
-    return res.status(422).json({ error: warnings.join("; ") || "No supported manifests could be scanned" });
+    return res.status(502).json({ error: warnings.join("; ") || "No supported manifests scanned" });
   }
   await recordActivity(project, req, "ran a GitHub scan", `${owner}/${repo} (${scans.length} file(s))`);
   res.status(201).json({ scans, warnings });
 }
 
 async function getScan(req, res) {
-  const scan = await Scan.findById(req.params.scanId).lean();
+  const scan = await Scan.findById(req.params.scanId);
   if (!scan) return res.status(404).json({ error: "Scan not found" });
 
   const project = await Project.findById(scan.projectId);
   if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Scan not found" });
 
   const filter = { scanId: scan._id };
-  const { severity, status, q } = req.query;
-  if (severity && severity !== "all") {
-    if (!VALID_SEVERITIES.includes(severity)) return res.status(400).json({ error: "Unknown severity filter" });
+  const severity = String(req.query.severity || "all");
+  const status = String(req.query.status || "all");
+  if (severity !== "all") {
+    if (!VALID_SEVERITIES.includes(severity)) return res.status(400).json({ error: "Invalid severity filter" });
     filter.severity = severity;
   }
-  if (status && status !== "all") {
-    if (!VALID_FINDING_STATUSES.includes(status)) return res.status(400).json({ error: "Unknown status filter" });
+  if (status !== "all") {
+    if (!VALID_FINDING_STATUSES.includes(status)) return res.status(400).json({ error: "Invalid status filter" });
     filter.status = status;
   }
-  if (q && String(q).trim()) {
-    const rx = { $regex: escapeRegex(String(q).slice(0, 80)), $options: "i" };
-    filter.$or = [{ packageName: rx }, { cveId: rx }, { license: rx }, { parentPackage: rx }];
+  if (req.query.q) {
+    const escaped = String(req.query.q).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [
+      { packageName: { $regex: escaped, $options: "i" } },
+      { cveId: { $regex: escaped, $options: "i" } },
+      { license: { $regex: escaped, $options: "i" } },
+    ];
   }
 
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 100));
+  const limit = req.query.limit ? Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 50)) : 0;
 
-  const [total, findings] = await Promise.all([
-    Finding.countDocuments(filter),
-    // sorting and paging happen inside MongoDB, so every page is in the right order
-    Finding.find(filter)
-      .sort({ isKev: -1, severityRank: -1, epssScore: -1, packageName: 1, _id: 1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean(),
-  ]);
+  const totalCount = await Finding.countDocuments(filter);
+  // Sorted by the database BEFORE paging, so page 2 really follows page 1
+  let query = Finding.find(filter).sort({ isKev: -1, severityRank: 1, epssScore: -1, packageName: 1, _id: 1 });
+  if (limit > 0) query = query.skip((page - 1) * limit).limit(limit);
 
+  const findings = await query.lean();
   res.json({
     scan,
     findings,
-    pagination: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    pagination: {
+      total: totalCount,
+      page,
+      limit: limit || totalCount,
+      totalPages: limit > 0 ? Math.max(1, Math.ceil(totalCount / limit)) : 1,
+    },
   });
 }
 
@@ -165,35 +181,81 @@ async function deleteScan(req, res) {
     return res.status(403).json({ error: "Only the owner or a security_lead can delete scans" });
   }
 
-  await Promise.all([Finding.deleteMany({ scanId: scan._id }), Scan.deleteOne({ _id: scan._id })]);
+  await Promise.all([
+    Finding.deleteMany({ scanId: scan._id }),
+    Scan.deleteOne({ _id: scan._id }),
+  ]);
   await recordActivity(project, req, "deleted a scan", scan.fileName);
   res.json({ deleted: true, id: String(scan._id) });
 }
 
-const EXPORT_FORMATS = ["csv", "cyclonedx", "spdx"];
-
 async function exportScan(req, res) {
-  const scan = await Scan.findById(req.params.scanId).select("+inventory").lean();
+  const scan = await Scan.findById(req.params.scanId);
   if (!scan) return res.status(404).json({ error: "Scan not found" });
 
   const project = await Project.findById(scan.projectId);
   if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Scan not found" });
 
-  const format = String(req.query.format || "csv").toLowerCase();
-  if (!EXPORT_FORMATS.includes(format)) {
-    return res.status(400).json({ error: `Unknown format. Use one of: ${EXPORT_FORMATS.join(", ")}` });
-  }
-  const findings = await Finding.find({ scanId: scan._id }).lean();
+  const findings = await Finding.find({ scanId: scan._id }).sort({ isKev: -1, severityRank: 1, epssScore: -1, packageName: 1 }).lean();
+  const format = (req.query.format || "csv").toLowerCase();
 
-  if (format === "csv") {
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename=sbomshield-${scan._id}.csv`);
-    return res.send(toCsv(findings));
+  if (format === "cyclonedx") {
+    const cdx = {
+      bomFormat: "CycloneDX",
+      specVersion: "1.5",
+      version: 1,
+      metadata: {
+        timestamp: scan.scannedAt,
+        component: { name: project.name, type: "application" },
+      },
+      components: findings.map((f) => ({
+        type: "library",
+        name: f.packageName,
+        version: f.installedVersion,
+        scope: f.dependencyType === "direct" ? "required" : "optional",
+        licenses: [{ license: { id: f.license } }],
+      })),
+      vulnerabilities: findings
+        .filter((f) => f.cveId)
+        .map((f) => ({
+          id: f.cveId,
+          ratings: [{ severity: f.severity }],
+          description: f.advisorySummary,
+          recommendation: f.fixedVersion ? `Upgrade to ${f.fixedVersion}` : "Review advisory",
+        })),
+    };
+    res.setHeader("Content-Disposition", `attachment; filename=sbomshield-${scan._id}.cdx.json`);
+    return res.json(cdx);
   }
-  const body = format === "cyclonedx" ? toCycloneDx(scan, project, findings) : toSpdx(scan, project, findings);
-  const ext = format === "cyclonedx" ? "cdx.json" : "spdx.json";
-  res.setHeader("Content-Disposition", `attachment; filename=sbomshield-${scan._id}.${ext}`);
-  return res.json(body);
+
+  const header = [
+    "Ecosystem", "Package", "Version", "Type", "ParentPackage", "CVE", "Severity",
+    "CISA_KEV", "EPSS_Pct", "FixedVersion", "License", "LicenseRisk", "Status",
+    "UpdatedBy", "RemediationNote",
+  ].join(",");
+
+  const esc = (v) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const rows = findings.map((f) =>
+    [
+      f.ecosystem, f.packageName, f.installedVersion, f.dependencyType, f.parentPackage || "",
+      f.cveId || "", f.severity, f.isKev ? "YES" : "NO", f.epssScore || 0, f.fixedVersion || "",
+      f.license, f.licenseRisk, f.status, f.updatedByName || "", f.remediationNote || "",
+    ]
+      .map(esc)
+      .join(",")
+  );
+
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", `attachment; filename=sbomshield-${scan._id}.csv`);
+  res.send([header, ...rows].join("\n"));
 }
 
-module.exports = { ciScan, listScans, uploadScan, githubScan, getScan, deleteScan, exportScan };
+module.exports = {
+  ciScan,
+  listScans,
+  uploadScan,
+  githubScan,
+  getScan,
+  deleteScan,
+  exportScan,
+};

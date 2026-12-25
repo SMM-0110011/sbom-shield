@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { FixSteps } from "../Help.jsx";
-import { api } from "../api/client.js";
+import { api } from "../api.js";
 
 export default function FindingDrawer({ finding, onClose, onUpdated }) {
   const [status, setStatus] = useState(finding?.status || "open");
@@ -26,15 +26,14 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
     setSaving(true);
     setError("");
     setSuccess("");
-    try {
-      const data = await api(`/findings/${finding._id}`, { method: "PATCH", body: { status, remediationNote: note } });
-      setSuccess("Finding updated and logged.");
-      onUpdated(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
+    const r = await api(`/findings/${finding._id}`, { method: "PATCH", body: { status, remediationNote: note } });
+    setSaving(false);
+    if (!r.ok) {
+      setError(r.data?.error || "Failed to update finding");
+      return;
     }
+    setSuccess("Finding updated and logged.");
+    onUpdated(r.data);
   }
 
   async function handleCreatePr(e) {
@@ -42,16 +41,15 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
     setCreatingPr(true);
     setError("");
     setSuccess("");
-    try {
-      const data = await api(`/findings/${finding._id}/create-pr`, { method: "POST", body: { repoUrl, githubToken } });
-      setGithubToken("");
-      setSuccess("Pull request created on GitHub.");
-      onUpdated(data.finding);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setCreatingPr(false);
+    const r = await api(`/findings/${finding._id}/create-pr`, { method: "POST", body: { repoUrl, githubToken } });
+    setCreatingPr(false);
+    if (!r.ok) {
+      setError(r.data?.error || "PR creation failed");
+      return;
     }
+    setGithubToken(""); // the token is used once and not kept in the page
+    setSuccess("Pull request created on GitHub.");
+    onUpdated(r.data.finding);
   }
 
   return (
@@ -77,7 +75,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
               <option value="open">Open</option>
               <option value="in_progress">In Progress</option>
               <option value="patched">Patched</option>
-              <option value="accepted_risk">Accepted Risk (Security Lead for Critical &amp; High)</option>
+              <option value="accepted_risk">Accepted Risk (Owner/Lead for Critical &amp; High)</option>
             </select>
           </label>
           <label className="field">
@@ -86,7 +84,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Patch plan, workaround, or justification (required for accepted risk on Critical/High)..."
+              placeholder="Document patch plan, workaround, or justification..."
             />
           </label>
           <button type="submit" className="btn-primary" disabled={saving}>
@@ -96,7 +94,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
 
         <FixSteps finding={finding} />
 
-        {finding.dependencyType === "direct" && finding.ecosystem === "npm" && finding.fixedVersion && (
+        {finding.dependencyType === "direct" && finding.fixedVersion && (
           <form onSubmit={handleCreatePr} className="stack-form" style={{ marginTop: 14 }}>
             <h4>Auto-Create GitHub Remediation PR</h4>
             <input
@@ -107,7 +105,7 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
             />
             <input
               type="password"
-              placeholder="GitHub token (used once, never stored)" autoComplete="off"
+              placeholder="GitHub Personal Access Token"
               value={githubToken}
               onChange={(e) => setGithubToken(e.target.value)}
             />

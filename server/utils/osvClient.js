@@ -1,145 +1,85 @@
+const safeFetch = require("./safeFetch");
+const httpError = require("./httpError");
 const { extractFixedVersion } = require("./fixedVersion");
 const rateSeverity = require("./severity");
-const { fetchKev, fetchEpss } = require("./threatIntel");
-const { fetchWithTimeout, httpError } = require("./http");
+const { getKevSet, getEpssMap } = require("./threatIntel");
 
-const osvBase = () => (process.env.OSV_API_URL || "https://api.osv.dev/v1").replace(/\/+$/, "");
+const OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch";
+const OSV_VULN_URL = "https://api.osv.dev/v1/vulns";
+
 const RANK = { low: 1, medium: 2, high: 3, critical: 4 };
-const BATCH_SIZE = 500;
-const DETAIL_CONCURRENCY = 8;
-const MAX_VULNS_PER_PACKAGE = 100;
-const MAX_PAGES = 5;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// Retries transient failures. If OSV still cannot answer, the scan is aborted:
-// an unscanned package must never be reported as clean.
-async function osvJson(url, options, label, { retries = 2, timeoutMs = 20000 } = {}) {
-  const delay = Number(process.env.OSV_RETRY_DELAY_MS ?? 400);
-  let failure = `${label} failed`;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetchWithTimeout(url, { redirect: "follow", ...options }, timeoutMs);
-      if (res.ok) return await res.json();
-      failure = `${label} failed (HTTP ${res.status}); scan aborted`;
-      if (res.status < 500 && res.status !== 429) break;
-    } catch (err) {
-      failure = `${label} unreachable (${err.name === "TimeoutError" ? "timed out" : err.message}); scan aborted`;
-    }
-    if (attempt < retries) await sleep(delay * (attempt + 1));
-  }
-  throw httpError(502, failure);
-}
-
-async function mapLimit(items, limit, fn) {
-  const results = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i], i);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
-
-// Returns { vulnMap, warnings }
-async function queryOsvBatchDetailed(packages) {
+async function queryOsvBatch(packages) {
   const vulnMap = new Map();
-  const warnings = [];
   const allCveIds = [];
-  const idsPerPackage = new Map();
+  const chunkSize = 500;
 
-  for (let i = 0; i < packages.length; i += BATCH_SIZE) {
-    const chunk = packages.slice(i, i + BATCH_SIZE);
+  for (let i = 0; i < packages.length; i += chunkSize) {
+    const chunk = packages.slice(i, i + chunkSize);
     const queries = chunk.map((p) => ({
       package: { name: p.name, ecosystem: p.ecosystem || "npm" },
       version: p.version,
     }));
-    const data = await osvJson(
-      `${osvBase()}/querybatch`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ queries }) },
-      "OSV query"
-    );
+
+    // Fail closed: an unscanned package must never be reported as clean
+    const res = await safeFetch(OSV_BATCH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ queries }),
+    }).catch(() => {
+      throw httpError(502, "OSV.dev could not be reached; scan aborted");
+    });
+    if (!res.ok) throw httpError(502, `OSV query failed (HTTP ${res.status}); scan aborted`);
+    const data = await res.json();
     const results = data.results || [];
 
-    for (let idx = 0; idx < chunk.length; idx++) {
+    for (let idx = 0; idx < results.length; idx++) {
+      const vulns = results[idx]?.vulns || [];
+      if (vulns.length === 0) continue;
+
       const pkg = chunk[idx];
-      const ids = new Set((results[idx]?.vulns || []).map((v) => v.id));
-      let token = results[idx]?.next_page_token;
-      // large result sets are split into pages
-      for (let page = 0; token && page < MAX_PAGES; page++) {
-        const more = await osvJson(
-          `${osvBase()}/query`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ package: { name: pkg.name, ecosystem: pkg.ecosystem || "npm" }, version: pkg.version, page_token: token }),
-          },
-          "OSV query"
-        );
-        for (const v of more.vulns || []) ids.add(v.id);
-        token = more.next_page_token;
-      }
-      if (ids.size > 0) {
-        let list = [...ids];
-        if (list.length > MAX_VULNS_PER_PACKAGE) {
-          warnings.push(`${pkg.name}@${pkg.version} has ${list.length} advisories; only the first ${MAX_VULNS_PER_PACKAGE} are shown.`);
-          list = list.slice(0, MAX_VULNS_PER_PACKAGE);
+      const key = `${pkg.ecosystem || "npm"}::${pkg.name}@${pkg.version}`;
+      const byId = new Map();
+      for (let j = 0; j < vulns.length; j += 10) {
+        const fulls = await Promise.all(vulns.slice(j, j + 10).map(async (v) => {
+          const r = await safeFetch(`${OSV_VULN_URL}/${encodeURIComponent(v.id)}`).catch(() => {
+            throw httpError(502, `OSV lookup failed for ${v.id}; scan aborted`);
+          });
+          if (!r.ok) throw httpError(502, `OSV lookup failed for ${v.id}; scan aborted`);
+          return r.json();
+        }));
+        for (const full of fulls) {
+          if (full.withdrawn) continue;
+          const cveId = full.aliases?.find((a) => a.startsWith("CVE-")) || full.id;
+          const rating = rateSeverity(full);
+          const prev = byId.get(cveId);
+          // Several databases can describe one CVE: keep the highest real rating
+          if (prev && (!rating || (prev.rated && RANK[prev.severity] >= RANK[rating]))) continue;
+          if (!prev) allCveIds.push(cveId);
+          const summary = full.summary || full.details?.slice(0, 200) || "Known vulnerability";
+          byId.set(cveId, {
+            cveId,
+            rated: Boolean(rating),
+            severity: rating || "medium",
+            summary: rating ? summary : `[Unrated, shown as medium] ${summary}`,
+            fixedVersion: extractFixedVersion(full, pkg.name, pkg.version) || prev?.fixedVersion || "",
+          });
         }
-        idsPerPackage.set(`${pkg.ecosystem || "npm"}::${pkg.name}@${pkg.version}`, { pkg, ids: list });
       }
+      const detailed = [...byId.values()];
+      vulnMap.set(key, detailed);
     }
   }
 
-  // each advisory is downloaded once, even if many packages share it
-  const uniqueIds = [...new Set([...idsPerPackage.values()].flatMap((e) => e.ids))];
-  const details = new Map();
-  await mapLimit(uniqueIds, DETAIL_CONCURRENCY, async (id) => {
-    details.set(id, await osvJson(`${osvBase()}/vulns/${encodeURIComponent(id)}`, {}, `OSV lookup for ${id}`));
-  });
-
-  for (const [key, { pkg, ids }] of idsPerPackage) {
-    const byId = new Map();
-    for (const id of ids) {
-      const full = details.get(id);
-      if (!full || full.withdrawn) continue;
-      const cveId = full.aliases?.find((a) => a.startsWith("CVE-")) || full.id;
-      const rating = rateSeverity(full);
-      const prev = byId.get(cveId);
-      // Several databases can describe one CVE: keep the highest real rating
-      if (prev && (!rating || (prev.rated && RANK[prev.severity] >= RANK[rating]))) continue;
-      if (!prev) allCveIds.push(cveId);
-      const summary = full.summary || full.details?.slice(0, 200) || "Known vulnerability";
-      byId.set(cveId, {
-        cveId,
-        rated: Boolean(rating),
-        severity: rating || "medium",
-        summary: rating ? summary : `[Unrated, shown as medium] ${summary}`,
-        fixedVersion: extractFixedVersion(full, pkg.name, pkg.version) || prev?.fixedVersion || "",
-      });
-    }
-    if (byId.size) vulnMap.set(key, [...byId.values()]);
-  }
-
-  const [kev, epss] = await Promise.all([fetchKev(), fetchEpss(allCveIds)]);
-  if (!kev.ok) warnings.push("CISA KEV feed was unreachable, so known-exploited flags may be missing from this scan.");
-  else if (kev.stale) warnings.push("CISA KEV feed was unreachable; a cached copy from an earlier scan was used.");
-  if (!epss.ok) warnings.push("FIRST EPSS service was unreachable, so exploit-probability scores may be missing.");
-
+  const [kevSet, epssMap] = await Promise.all([getKevSet(), getEpssMap(allCveIds)]);
   for (const list of vulnMap.values()) {
     for (const item of list) {
-      item.isKev = kev.set.has(item.cveId);
-      item.epssScore = epss.map.get(item.cveId) || 0;
+      item.isKev = kevSet.has(item.cveId);
+      item.epssScore = epssMap.get(item.cveId) || 0;
     }
   }
-  return { vulnMap, warnings };
-}
 
-async function queryOsvBatch(packages) {
-  return (await queryOsvBatchDetailed(packages)).vulnMap;
+  return vulnMap;
 }
 
 module.exports = queryOsvBatch;
-module.exports.queryOsvBatchDetailed = queryOsvBatchDetailed;

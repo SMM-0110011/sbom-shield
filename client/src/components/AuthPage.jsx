@@ -1,65 +1,56 @@
 import { useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import ThemeToggle from "../ThemeToggle.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useLocation, useNavigate } from "react-router-dom";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-// Same rules as the server, so people get the message before they submit
-function passwordProblem(pw) {
-  if (pw.length < 8) return "Password must be at least 8 characters long.";
-  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "Password must contain at least one letter and one number.";
-  return "";
-}
-
 export default function AuthPage() {
-  const { login, register, isAuthenticated, checkingSession } = useAuth();
+  const { login, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mode, setMode] = useState("login");
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  if (!checkingSession && isAuthenticated) return <Navigate to="/dashboard" replace />;
-
   function validate() {
-    if (mode === "register" && form.name.trim().length < 2) return "Please enter your full name (at least 2 characters).";
-    if (!EMAIL_RE.test(form.email.trim())) return "Please enter a valid email address.";
-    if (!form.password) return "Password is required.";
-    if (mode === "register") {
-      const problem = passwordProblem(form.password);
-      if (problem) return problem;
-      if (form.password !== form.confirm) return "The two passwords do not match.";
+    if (mode === "register" && form.name.trim().length < 2) {
+      return "Please enter your full name (at least 2 characters).";
+    }
+    if (!EMAIL_RE.test(form.email.trim())) {
+      return "Please enter a valid email address.";
+    }
+    if (!form.password) {
+      return "Password is required.";
+    }
+    if (mode === "register" && (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))) {
+      return "Password must be at least 8 characters and include a letter and a number.";
     }
     return "";
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    const problem = validate();
-    if (problem) {
-      setError(problem);
+    const validationErr = validate();
+    if (validationErr) {
+      setError(validationErr);
       return;
     }
+
     setError("");
     setSubmitting(true);
-    try {
-      if (mode === "login") await login(form.email.trim(), form.password);
-      else await register(form.name.trim(), form.email.trim(), form.password);
-      navigate(location.state?.from || "/dashboard", { replace: true });
-    } catch (err) {
-      setError(err.message);
-    } finally {
+    const r =
+      mode === "login"
+        ? await login(form.email.trim(), form.password)
+        : await register(form.name.trim(), form.email.trim(), form.password);
+    if (!r.ok) {
+      setError(r.data?.error || "Authentication failed. Please try again.");
       setSubmitting(false);
+      return;
     }
+    navigate(location.state?.from || "/dashboard", { replace: true });
   }
-
-  const field = (key) => ({ value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }) });
-  const switchMode = (next) => {
-    setMode(next);
-    setError("");
-  };
 
   return (
     <div className="auth-shell">
@@ -75,9 +66,21 @@ export default function AuthPage() {
           <ThemeToggle />
         </div>
 
-        <div className="tab-row" role="tablist">
-          <button type="button" role="tab" aria-selected={mode === "login"} className={`tab-btn ${mode === "login" ? "active" : ""}`} onClick={() => switchMode("login")}>Log in</button>
-          <button type="button" role="tab" aria-selected={mode === "register"} className={`tab-btn ${mode === "register" ? "active" : ""}`} onClick={() => switchMode("register")}>Create account</button>
+        <div className="tab-row">
+          <button
+            type="button"
+            className={`tab-btn ${mode === "login" ? "active" : ""}`}
+            onClick={() => { setMode("login"); setError(""); }}
+          >
+            Log in
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${mode === "register" ? "active" : ""}`}
+            onClick={() => { setMode("register"); setError(""); }}
+          >
+            Create account
+          </button>
         </div>
 
         {error && <div className="alert alert-error" role="alert">{error}</div>}
@@ -86,33 +89,42 @@ export default function AuthPage() {
           {mode === "register" && (
             <label className="field">
               <span>Full Name</span>
-              <input type="text" placeholder="e.g., Priya Sharma" autoComplete="name" {...field("name")} />
+              <input
+                type="text"
+                placeholder="e.g., Priya Sharma"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                autoComplete="name"
+              />
             </label>
           )}
           <label className="field">
             <span>Email Address</span>
-            <input type="email" placeholder="you@company.com" autoComplete="email" {...field("email")} />
+            <input
+              type="email"
+              placeholder="you@company.com"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              autoComplete="email"
+            />
           </label>
           <label className="field">
             <span>Password</span>
             <input
               type="password"
-              placeholder={mode === "register" ? "8+ characters, a letter and a number" : "Enter your password"}
+              placeholder={mode === "register" ? "8+ characters, letters and numbers" : "Enter your password"}
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
-              {...field("password")}
             />
           </label>
-          {mode === "register" && (
-            <label className="field">
-              <span>Confirm Password</span>
-              <input type="password" placeholder="Repeat the password" autoComplete="new-password" {...field("confirm")} />
-            </label>
-          )}
+
           {mode === "register" && (
             <p className="muted small">
-              New accounts start as <strong>developer</strong>. Project owners and security leads can raise roles inside a project.
+              New accounts start as <strong>developer</strong>. Project owners or security leads can elevate roles inside a project.
             </p>
           )}
+
           <button type="submit" className="btn-primary full-width" disabled={submitting}>
             {submitting ? "Please wait..." : mode === "login" ? "Log in" : "Sign up"}
           </button>

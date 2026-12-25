@@ -9,14 +9,11 @@ const Finding = require("../models/Finding");
 const Activity = require("../models/Activity");
 
 async function seed() {
-  if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
-    throw new Error("Refusing to load demo accounts with known passwords in production. Pass --force to override.");
-  }
   await connectDB();
 
   // Realistic demo accounts (passwords are hashed with bcrypt)
-  const leadPass = await bcrypt.hash("ShieldLead@2026", 10);
-  const devPass = await bcrypt.hash("ShieldDev@2026", 10);
+  const leadPass = await bcrypt.hash("ShieldLead@2026", 12);
+  const devPass = await bcrypt.hash("ShieldDev@2026", 12);
 
   const lead = await User.findOneAndUpdate(
     { email: "ananya.rao@fintech-demo.local" },
@@ -51,7 +48,7 @@ async function seed() {
     ]);
   }
 
-  const project = new Project({
+  const project = await Project.create({
     name: "Payments Gateway API",
     description: "Core checkout and UPI settlement microservice monitored for supply-chain risk.",
     ownerId: lead._id,
@@ -61,8 +58,6 @@ async function seed() {
     allowedLicenses: ["MIT", "Apache-2.0", "ISC", "BSD-2-Clause", "BSD-3-Clause"],
     autoMonitor: true,
   });
-  const ciKey = project.issueCiKey();
-  await project.save();
 
   const scan = await Scan.create({
     projectId: project._id,
@@ -77,10 +72,9 @@ async function seed() {
     kevCount: 1,
     severityCounts: { critical: 1, high: 2, medium: 1, low: 0 },
     licenseRiskCount: 1,
-    gate: { passed: false, reasons: ["1 critical vulnerability", "1 known-exploited (CISA KEV) finding", "1 package with a high-risk license"] },
   });
 
-  await Finding.insertMany([
+  const findingRows = [
     {
       scanId: scan._id,
       projectId: project._id,
@@ -174,7 +168,8 @@ async function seed() {
       fixedVersion: "",
       status: "open",
     },
-  ]);
+  ].map((f) => ({ ...f, severityRank: Finding.rankOf(f.severity) }));
+  await Finding.insertMany(findingRows);
 
   await Activity.insertMany([
     { projectId: project._id, userName: lead.name, role: "security_lead", action: "created the project", detail: project.name },
@@ -184,9 +179,9 @@ async function seed() {
   ]);
 
   console.log("Seed completed successfully!");
+  console.log("Demo CI/CD API key (shown once, stored only as a hash):", project.$locals.plainCiKey);
   console.log("Demo Owner / Security Lead: ananya.rao@fintech-demo.local / ShieldLead@2026");
   console.log("Demo Developer:             karthik.nair@fintech-demo.local / ShieldDev@2026");
-  console.log(`Demo CI API key (shown once): ${ciKey}`);
   await mongoose.disconnect();
 }
 

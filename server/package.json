@@ -1,17 +1,13 @@
 {
   "name": "sbomshield-server",
-  "version": "2.6.1",
-  "private": true,
+  "version": "2.6.2",
   "main": "index.js",
-  "engines": {
-    "node": ">=20.19"
-  },
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "node --test",
+    "test": "node --test tests/*.test.js",
     "seed": "node scripts/seed.js",
-    "audit": "npm audit --omit=dev"
+    "migrate:ci-keys": "node scripts/migrate-ci-keys.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -19,8 +15,8 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^9.13.0",
-    "multer": "^2.0.0",
-    "node-cron": "^4.6.0"
+    "mongoose": "^8.5.0",
+    "multer": "^2",
+    "node-cron": "^3.0.3"
   }
 }

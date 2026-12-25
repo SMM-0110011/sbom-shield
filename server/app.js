@@ -27,7 +27,7 @@ function createApp() {
   app.use("/api", createRateLimiter({ max: 180, windowMs: 60 * 1000 }));
 
   app.get("/api/health", (_req, res) =>
-    res.json({ ok: true, version: "2.6.0" })
+    res.json({ ok: true, version: "2.6.2" })
   );
   app.use("/api/auth", authRoutes);
   app.use("/api", scanRoutes);

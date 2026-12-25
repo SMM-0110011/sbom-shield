@@ -1,43 +1,37 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api, onUnauthorized } from "../api/client.js";
+import { api, setUnauthorizedHandler } from "../api.js";
 
 const AuthContext = createContext(null);
 
-// The session itself lives in an HttpOnly cookie that JavaScript cannot read.
-// The app only keeps the signed-in user's name and role for display.
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
 
+  // On every page load / refresh, ask the server who the cookie belongs to
   useEffect(() => {
     let cancelled = false;
-    api("/auth/session")
-      .then((data) => !cancelled && setUser(data.user || null))
-      .catch(() => !cancelled && setUser(null))
-      .finally(() => !cancelled && setCheckingSession(false));
+    setUnauthorizedHandler(() => setUser(null));
+    api("/auth/session").then((r) => {
+      if (cancelled) return;
+      setUser(r.ok ? r.data.user || null : null);
+      setCheckingSession(false);
+    });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  useEffect(() => onUnauthorized(() => setUser(null)), []);
-
-  const login = useCallback(async (email, password) => {
-    const data = await api("/auth/login", { method: "POST", body: { email, password } });
-    setUser(data.user);
+  const authenticate = useCallback(async (path, body) => {
+    const r = await api(path, { method: "POST", body });
+    if (r.ok) setUser(r.data.user);
+    return r;
   }, []);
 
-  const register = useCallback(async (name, email, password) => {
-    const data = await api("/auth/register", { method: "POST", body: { name, email, password } });
-    setUser(data.user);
-  }, []);
-
+  const login = useCallback((email, password) => authenticate("/auth/login", { email, password }), [authenticate]);
+  const register = useCallback((name, email, password) => authenticate("/auth/register", { name, email, password }), [authenticate]);
   const logout = useCallback(async () => {
-    try {
-      await api("/auth/logout", { method: "POST" });
-    } finally {
-      setUser(null);
-    }
+    await api("/auth/logout", { method: "POST" });
+    setUser(null);
   }, []);
 
   const value = useMemo(
