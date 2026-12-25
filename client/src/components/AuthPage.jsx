@@ -59,7 +59,7 @@ export default function AuthPage() {
           <div className="brand-group">
             <img src="/favicon.svg" alt="SBOMShield logo" className="brand-logo" />
             <div>
-              <h1 className="brand-title">SBOMShield <span className="version-pill">v2.6</span></h1>
+              <h1 className="brand-title">SBOMShield <span className="version-pill">v2.6.3</span></h1>
               <p className="muted small">Software Supply-Chain Security &amp; SBOM Governance</p>
             </div>
           </div>

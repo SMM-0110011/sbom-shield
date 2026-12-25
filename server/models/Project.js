@@ -24,6 +24,13 @@ const projectSchema = new mongoose.Schema(
     // The CI key itself is never stored: only its hash and a short prefix for display
     ciKeyHash: { type: String, index: true },
     ciKeyPrefix: { type: String, default: "" },
+    // Which findings block a CI build (see utils/gatePolicy.js)
+    gatePolicy: {
+      failOnCritical: { type: Boolean, default: true },
+      failOnHigh: { type: Boolean, default: false },
+      failOnKev: { type: Boolean, default: true },
+      failOnLicense: { type: Boolean, default: true },
+    },
     autoMonitor: { type: Boolean, default: false },
     webhookUrl: { type: String, default: "" },
     // CVE ids already announced by the background monitor, so the same finding is not re-sent every 6 hours

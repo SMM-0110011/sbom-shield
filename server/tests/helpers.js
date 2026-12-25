@@ -1,6 +1,7 @@
 // Test helpers: run the real Express app on a random port, with the database models replaced by stubs
 process.env.JWT_SECRET = "test-secret-test-secret-test-secret-123456";
 process.env.CORS_ORIGIN = "http://localhost:5173";
+process.env.LOG_REQUESTS = "off";
 
 const jwt = require("jsonwebtoken");
 const createApp = require("../app");

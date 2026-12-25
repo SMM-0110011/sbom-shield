@@ -1,6 +1,12 @@
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { BarChart, Bar, LineChart, Line, Legend, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
-export default function ScanSummary({ scan }) {
+export default function ScanSummary({ scan, scans = [] }) {
+  // Risk over time: earlier scans of the same file, oldest first (needs at least two points)
+  const trend = scans
+    .filter((s) => s.fileName === scan.fileName)
+    .sort((a, b) => new Date(a.scannedAt) - new Date(b.scannedAt))
+    .slice(-12)
+    .map((s) => ({ date: new Date(s.scannedAt).toLocaleDateString(), Critical: s.severityCounts?.critical || 0, High: s.severityCounts?.high || 0 }));
   const sev = scan.severityCounts || {};
   const chartData = [
     { name: "Critical", count: sev.critical || 0 },
@@ -39,6 +45,24 @@ export default function ScanSummary({ scan }) {
           </ResponsiveContainer>
         </div>
       </section>
+      {trend.length >= 2 && (
+        <section className="card chart-card">
+          <h3>Risk over time ({scan.fileName})</h3>
+          <div style={{ width: "100%", height: 200 }}>
+            <ResponsiveContainer>
+              <LineChart data={trend}>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                <XAxis dataKey="date" />
+                <YAxis allowDecimals={false} />
+                <Tooltip />
+                <Legend />
+                <Line type="monotone" dataKey="Critical" stroke="#dc2626" strokeWidth={2} />
+                <Line type="monotone" dataKey="High" stroke="#ea580c" strokeWidth={2} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
     </>
   );
 }

@@ -73,6 +73,13 @@ async function session(req, res) {
   res.json({ user: s.user || null });
 }
 
+// Signs out every browser and device, including this one, by raising tokenVersion
+async function logoutAll(req, res) {
+  await User.updateOne({ _id: req.user.id }, { $inc: { tokenVersion: 1 } });
+  res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
+  res.json({ ok: true });
+}
+
 async function me(req, res) {
   res.json({ user: { id: req.user.id, name: req.user.name, email: req.user.email, role: req.user.role } });
 }
@@ -88,4 +95,4 @@ async function changePassword(req, res) {
   res.json({ token: startSession(res, user), user: publicUser(user), message: "Password changed. Other sessions were signed out." });
 }
 
-module.exports = { register, login, logout, me, session, changePassword, signToken, loginLimiter };
+module.exports = { register, login, logout, logoutAll, me, session, changePassword, signToken, loginLimiter };

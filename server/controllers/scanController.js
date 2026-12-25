@@ -4,12 +4,14 @@ const Finding = require("../models/Finding");
 const findManifests = require("../utils/githubManifests");
 const executeScan = require("../utils/runScan");
 const { sendWebhookAlert } = require("../utils/monitorJob");
+const { evaluateGate } = require("../utils/gatePolicy");
+const { diffFindings } = require("../utils/compareScans");
 const parseGithubUrl = require("../utils/githubUrl");
 const { VALID_SEVERITIES, VALID_FINDING_STATUSES } = require("../middleware/validate");
 const { hashCiKey } = require("../utils/apiKey");
 const { hasAccess, canAdminProject, recordActivity } = require("./projectController");
 
-// Keys are stored hashed. A project created before 2.6.1 still holds a plain-text key:
+// Keys are stored hashed. A project created before 2.6.0 still holds a plain-text key:
 // it is accepted once, converted to a hash, and the plain value is deleted.
 async function findProjectByCiKey(plain) {
   const hash = hashCiKey(plain);
@@ -40,15 +42,14 @@ async function ciScan(req, res) {
     sourceType: "ci",
   });
 
-  const failed = scan.severityCounts.critical > 0 || scan.kevCount > 0 || scan.licenseRiskCount > 0;
-  if (failed && project.webhookUrl) {
+  const gate = evaluateGate(scan, project.gatePolicy);
+  if (gate.failed && project.webhookUrl) {
     await sendWebhookAlert(project.webhookUrl, project.name, scan);
   }
-  return res.status(failed ? 422 : 200).json({
-    gate: failed ? "failed" : "passed",
-    reason: failed
-      ? `Blocked: ${scan.severityCounts.critical} critical CVEs, ${scan.kevCount} known-exploited, ${scan.licenseRiskCount} high-risk licenses`
-      : "All quality gates passed",
+  return res.status(gate.failed ? 422 : 200).json({
+    gate: gate.failed ? "failed" : "passed",
+    reason: gate.failed ? `Blocked: ${gate.reasons.join(", ")}` : "All quality gates passed",
+    policy: gate.policy,
     scan: await withoutSnapshot(scan),
   });
 }
@@ -57,6 +58,25 @@ async function withoutSnapshot(scan) {
   const obj = scan.toObject ? scan.toObject() : { ...scan };
   delete obj.rawSnapshot;
   return obj;
+}
+
+// Compares a scan with an earlier one of the same project: what is new, what was fixed
+async function compareScans(req, res) {
+  const [current, baseline] = await Promise.all([Scan.findById(req.params.scanId), Scan.findById(req.params.otherId)]);
+  if (!current || !baseline) return res.status(404).json({ error: "Scan not found" });
+  if (String(current.projectId) !== String(baseline.projectId)) {
+    return res.status(400).json({ error: "Both scans must belong to the same project" });
+  }
+  const project = await Project.findById(current.projectId);
+  if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Scan not found" });
+
+  const fields = "packageName installedVersion cveId severity isKev license";
+  const [now, before] = await Promise.all([
+    Finding.find({ scanId: current._id }).select(fields).lean(),
+    Finding.find({ scanId: baseline._id }).select(fields).lean(),
+  ]);
+  const meta = (s) => ({ id: s._id, fileName: s.fileName, scannedAt: s.scannedAt });
+  res.json({ current: meta(current), baseline: meta(baseline), ...diffFindings(now, before) });
 }
 
 async function listScans(req, res) {
@@ -253,6 +273,7 @@ async function exportScan(req, res) {
 module.exports = {
   ciScan,
   listScans,
+  compareScans,
   uploadScan,
   githubScan,
   getScan,

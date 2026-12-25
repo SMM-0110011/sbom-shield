@@ -1,5 +1,6 @@
 const Project = require("../models/Project");
 const Finding = require("../models/Finding");
+const Scan = require("../models/Scan");
 const { VALID_FINDING_STATUSES } = require("../middleware/validate");
 const safeFetch = require("../utils/safeFetch");
 const parseGithubUrl = require("../utils/githubUrl");
@@ -36,6 +37,41 @@ async function updateFinding(req, res) {
     await recordActivity(project, req, "changed a finding", `${finding.packageName} ${finding.cveId || ""}: ${before} -> ${finding.status}`);
   }
   res.json(finding);
+}
+
+// Change the status of many findings in one scan at once (up to 200)
+async function bulkUpdateFindings(req, res) {
+  const scan = await Scan.findById(req.params.scanId);
+  if (!scan) return res.status(404).json({ error: "Scan not found" });
+  const project = await Project.findById(scan.projectId);
+  if (!hasAccess(project, req.user.id)) return res.status(404).json({ error: "Scan not found" });
+
+  const ids = Array.isArray(req.body.ids) ? [...new Set(req.body.ids.map(String))] : [];
+  if (ids.length === 0 || ids.length > 200 || !ids.every((id) => /^[a-f0-9]{24}$/i.test(id))) {
+    return res.status(400).json({ error: "Send between 1 and 200 valid finding ids" });
+  }
+  if (!VALID_FINDING_STATUSES.includes(req.body.status)) {
+    return res.status(400).json({ error: `Invalid status. Allowed: ${VALID_FINDING_STATUSES.join(", ")}` });
+  }
+
+  const role = getWorkspaceRole(project, req.user);
+  const inScan = { _id: { $in: ids }, scanId: scan._id };
+  const allowed = { ...inScan };
+  // The same rule as a single update: only a security lead may accept risk on Critical/High
+  if (req.body.status === "accepted_risk" && role !== "security_lead") allowed.severity = { $nin: ["critical", "high"] };
+
+  const found = await Finding.countDocuments(inScan);
+  const set = { status: req.body.status, updatedByName: req.user.name, updatedByRole: role };
+  if (req.body.remediationNote !== undefined) set.remediationNote = String(req.body.remediationNote).slice(0, 1000);
+  const result = await Finding.updateMany(allowed, { $set: set });
+
+  const updated = result.matchedCount ?? 0;
+  if (updated > 0) await recordActivity(project, req, "bulk-updated findings", `${updated} finding(s) -> ${req.body.status}`);
+  res.json({
+    updated,
+    skippedForRole: found - updated, // Critical/High that this role may not accept as risk
+    notFound: ids.length - found,
+  });
 }
 
 async function createRemediationPr(req, res) {
@@ -127,4 +163,4 @@ async function createRemediationPr(req, res) {
   res.json({ prUrl: prData.html_url, finding });
 }
 
-module.exports = { updateFinding, createRemediationPr };
+module.exports = { updateFinding, bulkUpdateFindings, createRemediationPr };

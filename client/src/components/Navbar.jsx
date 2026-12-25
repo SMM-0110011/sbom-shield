@@ -23,7 +23,7 @@ export default function Navbar() {
       <div className="brand-group">
         <img src="/favicon.svg" alt="SBOMShield logo" className="brand-logo" />
         <div>
-          <h1 className="brand-title">SBOMShield <span className="version-pill">v2.6</span></h1>
+          <h1 className="brand-title">SBOMShield <span className="version-pill">v2.6.3</span></h1>
           <div className="muted small">
             Signed in as <strong>{user?.name}</strong> ({user?.role})
           </div>

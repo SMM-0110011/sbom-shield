@@ -1,4 +1,4 @@
-// One-off helper for databases created before 2.6.1: converts plain-text CI keys into hashes.
+// One-off helper for databases created before 2.6.0: converts plain-text CI keys into hashes.
 // (The API also does this automatically the first time an old key is used, so running it is optional.)
 require("dotenv").config();
 const mongoose = require("mongoose");

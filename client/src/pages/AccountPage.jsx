@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
 export default function AccountPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ currentPassword: "", newPassword: "" });
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -23,6 +25,14 @@ export default function AccountPage() {
     if (!r.ok) return setError(r.data?.error || "Could not change password.");
     setForm({ currentPassword: "", newPassword: "" });
     setMessage(r.data.message);
+  }
+
+  async function signOutEverywhere() {
+    if (!window.confirm("Sign out of every browser and device, including this one?")) return;
+    const r = await api("/auth/logout-all", { method: "POST" });
+    if (!r.ok) return setError(r.data?.error || "Could not sign out everywhere.");
+    await logout();
+    navigate("/login", { replace: true });
   }
 
   return (
@@ -46,6 +56,9 @@ export default function AccountPage() {
         <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Change password"}</button>
         <p className="muted small">Changing your password signs you out of every other browser or device.</p>
       </form>
+      <h4>Sessions</h4>
+      <p className="muted small">Lost a laptop or used a shared computer? End every session at once.</p>
+      <button type="button" className="btn-outline" onClick={signOutEverywhere}>Sign out everywhere</button>
     </section>
   );
 }

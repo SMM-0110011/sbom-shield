@@ -7,6 +7,7 @@ import ScanControls from "../components/ScanControls.jsx";
 // The chart library is large, so it loads only when a scan is shown
 const ScanSummary = lazy(() => import("../components/ScanSummary.jsx"));
 import FindingsTable from "../components/FindingsTable.jsx";
+import ScanChanges from "../components/ScanChanges.jsx";
 import FindingDrawer from "../components/FindingDrawer.jsx";
 import { LoadingState, EmptyState } from "../components/LoadingState.jsx";
 
@@ -26,6 +27,9 @@ export default function DashboardPage() {
   const [debouncedQ, setDebouncedQ] = useState("");
   const [page, setPage] = useState(1);
   const [activeFinding, setActiveFinding] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Wait until the user stops typing before asking the server to search
   useEffect(() => {
@@ -62,6 +66,7 @@ export default function DashboardPage() {
   // Findings for the chosen scan: the server filters, sorts and pages
   useEffect(() => {
     if (!selectedScanId) return;
+    setSelected(new Set());
     let cancelled = false;
     setScanLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
@@ -77,7 +82,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedScanId, page, filters.severity, filters.status, debouncedQ]);
+  }, [selectedScanId, page, filters.severity, filters.status, debouncedQ, reloadKey]);
 
   function changeFilters(patch) {
     setFilters((f) => ({ ...f, ...patch }));
@@ -87,6 +92,33 @@ export default function DashboardPage() {
   function selectScan(id) {
     setSelectedScanId(id);
     setPage(1);
+  }
+
+  function toggleOne(id) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll(on) {
+    setSelected(on ? new Set(scanData.findings.map((f) => f._id)) : new Set());
+  }
+
+  async function handleBulk(status) {
+    setBulkBusy(true);
+    const r = await api(`/scans/${selectedScanId}/findings`, { method: "PATCH", body: { ids: [...selected], status } });
+    setBulkBusy(false);
+    if (!r.ok) {
+      setBanner({ type: "error", text: r.data?.error || "Bulk update failed." });
+      return;
+    }
+    const { updated, skippedForRole } = r.data;
+    const skipped = skippedForRole ? ` ${skippedForRole} Critical/High finding(s) were skipped: only a security lead can accept that risk.` : "";
+    setBanner({ type: skipped ? "error" : "success", text: `${updated} finding(s) updated.${skipped}` });
+    setSelected(new Set());
+    setReloadKey((k) => k + 1); // fetch the page again so every row shows what the server really saved
   }
 
   async function handleUpload(e) {
@@ -200,8 +232,9 @@ export default function DashboardPage() {
           ) : (
             <>
               <Suspense fallback={<LoadingState message="Loading charts..." />}>
-                <ScanSummary scan={scanData.scan} />
+                <ScanSummary scan={scanData.scan} scans={scans} />
               </Suspense>
+              <ScanChanges scans={scans} selectedScanId={selectedScanId} />
               <FindingsTable
                 findings={scanData.findings}
                 pagination={scanData.pagination}
@@ -210,6 +243,11 @@ export default function DashboardPage() {
                 onFilterChange={changeFilters}
                 onPageChange={setPage}
                 onSelectFinding={setActiveFinding}
+                selected={selected}
+                onToggle={toggleOne}
+                onToggleAll={toggleAll}
+                onBulk={handleBulk}
+                bulkBusy={bulkBusy}
               />
             </>
           )}

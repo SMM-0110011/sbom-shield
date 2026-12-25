@@ -1,6 +1,26 @@
 # Changelog
 
-## 2.6.2 (2026-12-19)
+## 2.6.3 (2026-12-20)
+Release 2.6.1 (the file you uploaded) was checked against 2.6.2 (the build delivered earlier): the two zips are byte-for-byte identical, so nothing needed merging. 2.6.3 builds on that single code base.
+
+### New features
+- **Changes since the previous scan:** compares a scan with the earlier scan of the same file and lists new and fixed findings (`GET /api/scans/:id/compare/:otherId`).
+- **Risk over time:** line chart of Critical and High counts across the last 12 scans of a file.
+- **Bulk triage:** tick several findings and set their status at once (`PATCH /api/scans/:id/findings`, 1 to 200 ids). Only a security lead can accept risk on Critical/High; those rows are skipped and reported.
+- **Configurable CI gate:** each project chooses whether Critical, High, KEV or high-risk licenses block a build (Policy & Team). The CI answer now lists the exact reasons and the policy used.
+- **Sign out everywhere** (`POST /api/auth/logout-all`) on the Account page.
+- **Operations:** `X-Request-Id` on every response with one JSON access-log line per request (method, path, status, time; never query strings, bodies, cookies or keys); `/api/ready` readiness probe; the Docker stack waits for a healthy API.
+- **GitHub Actions workflow** (`.github/workflows/ci.yml`) runs the server tests and client build; `docs/CI_GATE_EXAMPLE.md` shows how to wire the gate into a pipeline.
+- **Error boundary:** a rendering bug shows a message instead of a blank page.
+
+### Fixes
+- The “Project settings updated” message disappeared immediately after saving (the form reset also cleared it). Messages now clear only when another project is chosen.
+- Version labels corrected in the header and login page.
+
+### Quality
+- Server tests: 47 passing (38 before). New tests cover the gate policy (including junk input), the CI endpoint under each policy, scan comparison and its access rules, bulk update rules and validation, sign-out-everywhere, request ids, readiness and the access log.
+
+## 2.6.0 (2026-12-19)
 ### Security fixes
 - **Login token no longer in `localStorage`.** The session is an HttpOnly, SameSite=Strict cookie (Secure in production). Page scripts cannot read it, so an XSS bug can no longer steal it. Cookie requests that change data must send `X-Requested-With: SBOMShield` (CSRF defence). API tools may still use `Authorization: Bearer`.
 - **CI API key stored as a SHA-256 hash.** The full key is shown once (on create/rotate). Old plain-text keys are upgraded automatically on first use (`npm run migrate:ci-keys` does it in bulk).

@@ -1,4 +1,4 @@
-# SBOMShield User Manual (version 2.6.2)
+# SBOMShield User Manual (version 2.6.3)
 
 SBOMShield checks your project’s dependencies for known vulnerabilities and license problems, helps you decide what to fix first and tracks the fixes. For installation, see [README.md](README.md).
 
@@ -98,8 +98,15 @@ Select **Export CSV** for spreadsheets or **Export CycloneDX** for an SBOM file.
 | Only a security_lead can accept risk | Ask a Security Lead on the project. |
 
 
-## Changes in 2.6.2 you will notice
+## Changes in 2.6.0 you will notice
 - **CI key:** shown in full only once, right after it is created or rotated. Copy it then; afterwards only its first characters are shown. If lost, rotate it.
 - **Account page:** change your password. Other browsers are signed out.
 - **Findings:** now paged (25 per page) with search and filters handled by the server.
 - Sessions last 8 hours.
+
+
+## New in 2.6.3
+- **Changes since the previous scan:** after you scan the same file again, a card lists what is new and what was fixed. A line chart shows Critical and High counts over time.
+- **Bulk triage:** tick the boxes at the left of the findings table (or the top box for the whole page), then choose **Set status…**. Developers cannot accept risk on Critical/High findings; those rows are skipped and you are told how many.
+- **CI gate rules:** in **Policy & Team** choose which findings block a build. Owners and Security Leads can change this.
+- **Account → Sign out everywhere:** ends every session on every device.

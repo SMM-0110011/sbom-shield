@@ -1,5 +1,6 @@
 const User = require("../models/User");
 const Project = require("../models/Project");
+const { POLICY_KEYS, normalizeGatePolicy } = require("../utils/gatePolicy");
 const Scan = require("../models/Scan");
 const Finding = require("../models/Finding");
 const Activity = require("../models/Activity");
@@ -30,7 +31,7 @@ function sanitizeProjectForUser(project, user) {
   const obj = project.toObject ? project.toObject() : { ...project };
   delete obj.ciKeyHash;
   delete obj.alertedKeys;
-  delete obj.ciApiKey; // legacy plain-text field from releases before 2.6.1
+  delete obj.ciApiKey; // legacy plain-text field from releases before 2.6.0
   if (!canAdminProject(project, user)) {
     delete obj.ciKeyPrefix;
   }
@@ -108,6 +109,12 @@ async function updateProject(req, res) {
   }
   if (Array.isArray(req.body.allowedLicenses)) {
     project.allowedLicenses = req.body.allowedLicenses.map((s) => String(s).trim().slice(0, 60)).filter(Boolean).slice(0, 50);
+  }
+  if (req.body.gatePolicy !== undefined) {
+    const gp = req.body.gatePolicy;
+    const valid = gp && typeof gp === "object" && !Array.isArray(gp) && Object.keys(gp).every((k) => POLICY_KEYS.includes(k) && typeof gp[k] === "boolean");
+    if (!valid) return res.status(400).json({ error: `gatePolicy must contain only true/false values for: ${POLICY_KEYS.join(", ")}` });
+    project.gatePolicy = { ...normalizeGatePolicy(project.gatePolicy), ...gp };
   }
   if (req.body.autoMonitor !== undefined) project.autoMonitor = Boolean(req.body.autoMonitor);
   if (req.body.webhookUrl !== undefined) project.webhookUrl = String(req.body.webhookUrl).trim();

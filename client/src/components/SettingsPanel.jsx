@@ -11,6 +11,7 @@ export default function SettingsPanel({ project, onProjectUpdated, onProjectDele
   const [policyText, setPolicyText] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [autoMonitor, setAutoMonitor] = useState(false);
+  const [gate, setGate] = useState({ failOnCritical: true, failOnHigh: false, failOnKev: true, failOnLicense: true });
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("developer");
   const [message, setMessage] = useState("");
@@ -25,9 +26,14 @@ export default function SettingsPanel({ project, onProjectUpdated, onProjectDele
     setPolicyText((project.allowedLicenses || []).join(", "));
     setWebhookUrl(project.webhookUrl || "");
     setAutoMonitor(Boolean(project.autoMonitor));
+    setGate((g) => ({ ...g, ...(project.gatePolicy || {}) }));
+  }, [project]);
+
+  // Messages are cleared only when another project is chosen, not when this one is saved
+  useEffect(() => {
     setMessage("");
     setError("");
-  }, [project]);
+  }, [project?._id]);
 
   if (!project) {
     return (
@@ -61,7 +67,7 @@ export default function SettingsPanel({ project, onProjectUpdated, onProjectDele
     setSaving(true);
     const allowedLicenses = policyText.split(",").map((s) => s.trim()).filter(Boolean);
     await run(
-      () => api(`/projects/${project._id}`, { method: "PUT", body: { name, description, allowedLicenses, webhookUrl, autoMonitor } }),
+      () => api(`/projects/${project._id}`, { method: "PUT", body: { name, description, allowedLicenses, webhookUrl, autoMonitor, gatePolicy: gate } }),
       "Project settings updated.",
       onProjectUpdated
     );
@@ -134,6 +140,20 @@ export default function SettingsPanel({ project, onProjectUpdated, onProjectDele
             />
             <span>Enable scheduled background monitoring</span>
           </label>
+          <fieldset className="gate-box" disabled={!isAdmin}>
+            <legend>CI/CD gate: block the build when a scan finds…</legend>
+            {[
+              ["failOnCritical", "Critical vulnerabilities"],
+              ["failOnHigh", "High vulnerabilities"],
+              ["failOnKev", "Known-exploited vulnerabilities (CISA KEV)"],
+              ["failOnLicense", "High-risk licenses"],
+            ].map(([key, label]) => (
+              <label key={key} className="checkbox-row">
+                <input type="checkbox" checked={gate[key]} onChange={(e) => setGate({ ...gate, [key]: e.target.checked })} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
           {isAdmin && (
             <button type="submit" className="btn-primary" disabled={saving}>
               {saving ? "Saving..." : "Save Settings"}

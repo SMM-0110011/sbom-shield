@@ -1,9 +1,12 @@
-# SBOMShield Enterprise — Release 2.6.2
+# SBOMShield Enterprise — Release 2.6.3
 
 Automated Software Bill of Materials (SBOM), Vulnerability Intelligence (**OSV.dev**, **CISA KEV**, **EPSS**), and SPDX License Risk Governance built with the **MERN stack**.
 
-## What's New in Release 2.6.2
-See [CHANGELOG.md](CHANGELOG.md). Highlights: HttpOnly-cookie login (no token in `localStorage`), hashed CI keys, correct 4xx errors, private MongoDB in Docker, React Router, server-side paging, 38 tests.
+## What's New in Release 2.6.3
+Scan comparison, risk-over-time chart, bulk triage, configurable CI gate, sign-out-everywhere, request ids and a readiness probe. See [CHANGELOG.md](CHANGELOG.md) and `docs/CI_GATE_EXAMPLE.md`.
+
+## Release 2.6.0 highlights
+See [CHANGELOG.md](CHANGELOG.md). Highlights: HttpOnly-cookie login (no token in `localStorage`), hashed CI keys, correct 4xx errors, private MongoDB in Docker, React Router, server-side paging, 47 tests.
 
 ## Quick Start (Node 20+)
 
@@ -15,7 +18,7 @@ cp .env.example .env
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 npm install
 npm run seed      # optional: realistic demo data (prints a demo CI key once)
-npm test          # 38 tests
+npm test          # 47 tests
 npm start         # http://localhost:5000
 ```
 MongoDB must be running locally (or put an Atlas URI in `MONGO_URI`).
@@ -40,4 +43,4 @@ Create `.env` beside `docker-compose.yml` with `JWT_SECRET`, `MONGO_ROOT_USER`, 
 - **Developer:** `karthik.nair@fintech-demo.local` / `ShieldDev@2026`
 
 ## API testing
-Import `docs/SBOMShield_v2.6.2.postman_collection.json`. Log in, copy the returned `token` into the `token` variable.
+Import `docs/SBOMShield_v2.6.3.postman_collection.json`. Log in, copy the returned `token` into the `token` variable.

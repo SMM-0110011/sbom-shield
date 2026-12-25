@@ -19,7 +19,7 @@ connectDB()
   .then(() => {
     startMonitorJob();
     app.listen(PORT, () => {
-      console.log(`SBOMShield Enterprise API v2.6.2 running on port ${PORT}`);
+      console.log(`SBOMShield Enterprise API v2.6.3 running on port ${PORT}`);
       console.log(`Allowed CORS origins: ${allowedOrigins.join(", ")}`);
     });
   })

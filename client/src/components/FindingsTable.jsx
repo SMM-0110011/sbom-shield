@@ -9,6 +9,11 @@ export default function FindingsTable({
   onFilterChange,
   onPageChange,
   onSelectFinding,
+  selected,
+  onToggle,
+  onToggleAll,
+  onBulk,
+  bulkBusy,
 }) {
   const total = pagination?.total ?? findings.length;
   const page = pagination?.page ?? 1;
@@ -45,6 +50,20 @@ export default function FindingsTable({
         </div>
       </div>
 
+      {selected.size > 0 && (
+        <div className="bulk-bar" role="region" aria-label="Bulk actions">
+          <strong>{selected.size} selected</strong>
+          <select defaultValue="" onChange={(e) => { if (e.target.value) { onBulk(e.target.value); e.target.value = ""; } }} disabled={bulkBusy} aria-label="Set status for selected">
+            <option value="">Set status…</option>
+            <option value="open">Open</option>
+            <option value="in_progress">In Progress</option>
+            <option value="patched">Patched</option>
+            <option value="accepted_risk">Accepted Risk</option>
+          </select>
+          <button className="btn-outline btn-sm" onClick={() => onToggleAll(false)}>Clear</button>
+        </div>
+      )}
+
       {loading ? (
         <LoadingState message="Loading findings..." />
       ) : findings.length === 0 ? (
@@ -57,6 +76,9 @@ export default function FindingsTable({
           <table className="findings-table">
             <thead>
               <tr>
+                <th className="check-col">
+                  <input type="checkbox" aria-label="Select all on this page" checked={findings.length > 0 && findings.every((f) => selected.has(f._id))} onChange={(e) => onToggleAll(e.target.checked)} />
+                </th>
                 <th>Package</th>
                 <th>Version</th>
                 <th>CVE / Intel</th>
@@ -69,6 +91,9 @@ export default function FindingsTable({
             <tbody>
               {findings.map((f) => (
                 <tr key={f._id} onClick={() => onSelectFinding(f)} className="clickable-row">
+                  <td className="check-col" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${f.packageName}`} checked={selected.has(f._id)} onChange={() => onToggle(f._id)} />
+                  </td>
                   <td>
                     <div className="pkg-name">{f.packageName}</div>
                     <div className="muted small">

@@ -19,7 +19,7 @@ const upload = multer({
 });
 
 // Guard malformed MongoDB ObjectIds across all parameterized routes
-for (const name of ["projectId", "scanId", "findingId", "memberId"]) {
+for (const name of ["projectId", "scanId", "otherId", "findingId", "memberId"]) {
   router.param(name, (req, res, next, id) =>
     /^[a-f0-9]{24}$/i.test(id) ? next() : res.status(404).json({ error: "Not found" })
   );
@@ -49,6 +49,8 @@ router.post("/scans/:projectId", upload.single("lockfile"), asyncHandler(scanCtr
 router.post("/scans/:projectId/github", asyncHandler(scanCtrl.githubScan));
 router.get("/scans/:scanId", asyncHandler(scanCtrl.getScan));
 router.delete("/scans/:scanId", asyncHandler(scanCtrl.deleteScan));
+router.get("/scans/:scanId/compare/:otherId", asyncHandler(scanCtrl.compareScans));
+router.patch("/scans/:scanId/findings", asyncHandler(findingCtrl.bulkUpdateFindings));
 router.get("/scans/:scanId/export", asyncHandler(scanCtrl.exportScan));
 
 // Findings Triage + Auto-PR
