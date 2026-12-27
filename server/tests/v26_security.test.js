@@ -158,12 +158,17 @@ test("password policy: 8+ chars with a letter and a number, max 72 bytes", () =>
   assert.equal(v.passwordProblem("Shield2026"), "");
 });
 
-test("production refuses a weak or missing JWT_SECRET", () => {
+test("a weak or missing JWT_SECRET is refused in every environment", () => {
   assert.throws(() => loadConfig({}), /JWT_SECRET is required/);
   assert.throws(() => loadConfig({ NODE_ENV: "production", JWT_SECRET: "change_this_to_a_strong_random_secret_key" }), /too weak/);
   assert.throws(() => loadConfig({ NODE_ENV: "production", JWT_SECRET: "short" }), /too weak/);
   assert.equal(loadConfig({ NODE_ENV: "production", JWT_SECRET: "a".repeat(40) }).cookieSecure, true);
-  assert.equal(loadConfig({ JWT_SECRET: "short" }).warnings.length, 1);
+  // no NODE_ENV at all (a forgotten variable) must not let a weak or placeholder secret through
+  assert.throws(() => loadConfig({ JWT_SECRET: "short" }), /too weak/);
+  assert.throws(() => loadConfig({ NODE_ENV: "development", JWT_SECRET: "change_this_to_a_strong_random_secret_key" }), /too weak/);
+  assert.equal(loadConfig({ JWT_SECRET: "b".repeat(40) }).warnings.length, 0);
+  assert.equal(loadConfig({ NODE_ENV: "production", JWT_SECRET: "a".repeat(40) }).warnings.length, 1, "production without TRUST_PROXY warns");
+  assert.equal(loadConfig({ NODE_ENV: "production", JWT_SECRET: "a".repeat(40), TRUST_PROXY: "1" }).warnings.length, 0);
 });
 
 // ---------- authorization ----------

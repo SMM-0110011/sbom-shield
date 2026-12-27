@@ -1,5 +1,5 @@
 // Validates environment settings once at startup so a weak or missing secret fails fast.
-const PLACEHOLDER = /change_this|changeme|your_secret|secret_key_here/i;
+const PLACEHOLDER = /change[-_ ]?(me|this)|your[-_ ]?secret|secret[-_ ]?key[-_ ]?here|openssl|example|password/i;
 
 function loadConfig(env = process.env) {
   const isProd = env.NODE_ENV === "production";
@@ -9,11 +9,12 @@ function loadConfig(env = process.env) {
   if (!secret) {
     throw new Error("JWT_SECRET is required. Copy server/.env.example to server/.env and set a long random value.");
   }
-  if (isProd && (secret.length < 32 || PLACEHOLDER.test(secret))) {
-    throw new Error("JWT_SECRET is too weak for production. Use at least 32 random characters (openssl rand -hex 32).");
+  // Checked in EVERY environment: a forgotten NODE_ENV must never let the placeholder secret through
+  if (secret.length < 32 || PLACEHOLDER.test(secret)) {
+    throw new Error("JWT_SECRET is too weak. Use at least 32 random characters: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"");
   }
-  if (!isProd && (secret.length < 32 || PLACEHOLDER.test(secret))) {
-    warnings.push("JWT_SECRET looks weak. Fine for local development, never for production.");
+  if (isProd && !env.TRUST_PROXY) {
+    warnings.push("TRUST_PROXY is not set. Behind nginx or a load balancer every visitor will share one IP for rate limits and lockouts.");
   }
 
   const sessionHours = Math.min(168, Math.max(1, Number(env.SESSION_HOURS) || 8));

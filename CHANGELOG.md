@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.9.0 (2026-12-20)
+A hardening release built from an audit of 2.8.0. No features were removed.
+
+### Security
+- **Login timing**: the stand-in hash used for unknown emails now has the same bcrypt cost as real hashes, so "no such user" takes as long as "wrong password". Older, lower-cost hashes are upgraded automatically at the next sign-in.
+- **Email enumeration**: sign-up no longer says the email exists (same neutral message, the hash is always computed first, and a race on the unique index gives the same message). Inviting a member gives the same answer for registered, unknown and owner emails.
+- **JWT_SECRET** is checked in every environment, not only when `NODE_ENV=production`. Short secrets and placeholders (including the old docker example value) stop the server from starting. Production warns when `TRUST_PROXY` is missing.
+- **Lockouts survive restarts and span instances**: failed-login counters live in MongoDB (`LoginAttempt`, with a TTL index and atomic counting). Tests use the in-memory store.
+- **CI limiter** counts per API key, with a separate generous per-address limit, so one noisy pipeline cannot block another behind the same proxy.
+- **Upload type check** restored: only dependency files are accepted; anything else is a 400 before it is read.
+
+### Correctness and performance
+- **All packages** is now one MongoDB aggregation (`$unionWith`, `$group`, `$facet`): filtering, sorting and paging happen in the database, the summary covers the whole scope, and memory use no longer grows with the portfolio. The old 50,000-finding cap and warning are gone.
+- **Project delete** removes findings, scans and activity first and the project last, one step at a time, so a failure part-way never leaves orphans and Delete can simply be pressed again.
+- `/api/auth/me` answers from the user the auth middleware already loaded (one query fewer).
+
+### Engineering
+- `app.js` (`createApp`) split from `index.js`; tests now cover real HTTP requests.
+- **OpenAPI** description generated from the routers (`npm run openapi`), with a test that fails when it is out of date.
+- Integration tests for a real MongoDB (`npm run test:integration`), wired into GitHub Actions with a Mongo service container.
+- Chart code loads on demand: the main JavaScript file fell from 648 kB to 240 kB.
+- Recharts 3, ESLint 10 (with an npm override for `eslint-plugin-react`, whose peer range has not caught up), react-hooks plugin 7 (the new `set-state-in-effect` rule is switched off on purpose).
+- 39 new server tests (143 total), including every failure path of the fix-PR flow.
+
+### Not changed on purpose
+- `bcryptjs` stays: it needs no native build, and the async version yields to the event loop. Switching to native `bcrypt` is a deployment decision.
+
 ## 2.8.0 (2026-12-20)
 Merges the best of the 2.6.1, 2.6.2/2.6.3 and 2.7.0 builds into one release, on the 2.6.0 base that has zero known dependency advisories.
 

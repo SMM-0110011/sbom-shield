@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "SBOMShield Enterprise v2.8.0 API",
+    "name": "SBOMShield Enterprise v2.9.0 API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Cookie login: Postman keeps the sbom_session cookie automatically. For POST/PUT/PATCH/DELETE copy the sbom_csrf cookie value into the {{csrf}} variable. Alternatively log in with header x-return-token: true and send 'Authorization: Bearer <token>' (no CSRF header needed). Readiness: GET {{baseUrl}}/ready."
   },
@@ -182,7 +182,7 @@
       }
     },
     {
-      "name": "Invite member",
+      "name": "Invite member (same answer whether or not the email is registered)",
       "request": {
         "method": "POST",
         "header": [
@@ -487,6 +487,30 @@
     },
     {
       "name": "Readiness probe",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/ready"
+      }
+    },
+    {
+      "name": "All packages (DB-side filter, sort, page: ?q=&ecosystem=&severity=&sort=&page=&limit=)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/packages?page=1&limit=50"
+      }
+    },
+    {
+      "name": "All packages CSV",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/packages/export"
+      }
+    },
+    {
+      "name": "Readiness",
       "request": {
         "method": "GET",
         "header": [],

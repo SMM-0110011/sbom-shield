@@ -272,44 +272,61 @@ test("change password: wrong current, weak new and unchanged passwords are refus
 
 // ---------- all packages ----------
 
+const { Aggregator } = require("mingo");
+
+// Scan.aggregate is answered by mingo (a JavaScript MongoDB engine) over fixture documents
 function inventorySetup(t) {
   t.mock.method(Project, "find", () => chain([{ _id: ID(100), name: "Payments" }, { _id: ID(101), name: "=Evil" }]));
-  t.mock.method(Scan, "find", () => chain([
-    { _id: ID(20), projectId: ID(100), fileName: "package-lock.json", scannedAt: "2026-02-01", inventory: [
+  const scans = [
+    { _id: ID(20), projectId: ID(100), fileName: "package-lock.json", scannedAt: new Date("2026-02-01"), inventory: [
       { name: "lodash", version: "4.17.15", ecosystem: "npm", dependencyType: "direct", license: "MIT", licenseRisk: "low" },
       { name: "clean-pkg", version: "1.0.0", ecosystem: "npm", dependencyType: "transitive", license: "MIT", licenseRisk: "low" },
     ] },
-    { _id: ID(19), projectId: ID(100), fileName: "package-lock.json", scannedAt: "2026-01-01", inventory: [{ name: "old-only", version: "1", ecosystem: "npm" }] },
-    { _id: ID(21), projectId: ID(101), fileName: "requirements.txt", scannedAt: "2026-02-02", inventory: [{ name: "django", version: "3.0", ecosystem: "PyPI", license: "BSD" }] },
-  ]));
-  t.mock.method(Finding, "find", () => chain([
-    { scanId: ID(20), projectId: ID(100), ecosystem: "npm", packageName: "lodash", installedVersion: "4.17.15", cveId: "CVE-1", severity: "critical", isKev: true, epssScore: 90, fixedVersion: "4.17.21", status: "open", dependencyType: "direct", license: "MIT", licenseRisk: "low" },
-  ]));
+    { _id: ID(19), projectId: ID(100), fileName: "package-lock.json", scannedAt: new Date("2026-01-01"), inventory: [{ name: "old-only", version: "1", ecosystem: "npm" }] },
+    { _id: ID(21), projectId: ID(101), fileName: "requirements.txt", scannedAt: new Date("2026-02-02"), inventory: [{ name: "django", version: "3.0", ecosystem: "PyPI", license: "BSD" }] },
+  ];
+  const findings = [
+    { scanId: ID(20), projectId: ID(100), ecosystem: "npm", packageName: "lodash", installedVersion: "4.17.15", cveId: "CVE-1", severity: "critical", severityRank: 4, isKev: true, epssScore: 90, fixedVersion: "4.17.21", status: "open", dependencyType: "direct", license: "MIT", licenseRisk: "low" },
+  ];
+  t.mock.method(Scan, "aggregate", (pipeline) =>
+    Promise.resolve(new Aggregator(pipeline, { collectionResolver: () => findings }).run(scans)));
+  t.mock.method(Scan, "find", () => chain(scans));
 }
 
 test("all-packages inventory: latest scan per file, includes clean packages, ranks KEV first", async (t) => {
   inventorySetup(t);
-  const r = await inventory.buildInventory(OWNER.id, {});
+  const r = await inventory.runInventory(OWNER.id, {});
   const names = r.packages.map((p) => p.packageName);
   assert.ok(names.includes("clean-pkg"));
   assert.ok(names.includes("django"));
   assert.ok(!names.includes("old-only"), "older scan of the same file must not be counted");
   assert.equal(r.packages[0].packageName, "lodash");
   assert.equal(r.packages[0].isKev, true);
+  assert.equal(r.packages[0].projects[0].projectName, "Payments");
+  assert.equal(r.packages[0].sources[0].fileName, "package-lock.json");
   assert.equal(r.summary.totalPackages, 3);
   assert.equal(r.summary.kevCount, 1);
   assert.equal(r.summary.totalProjects, 2);
   assert.deepEqual(r.ecosystems, ["npm", "pypi"]);
 });
 
-test("all-packages filters and spreadsheet-safe CSV export", async (t) => {
+test("all-packages filters, paging and spreadsheet-safe CSV export", async (t) => {
   inventorySetup(t);
-  const only = await inventory.buildInventory(OWNER.id, { kevOnly: "true" });
+  const only = await inventory.runInventory(OWNER.id, { kevOnly: "true" });
   assert.deepEqual(only.packages.map((p) => p.packageName), ["lodash"]);
-  const eco = await inventory.buildInventory(OWNER.id, { ecosystem: "pypi" });
+  const eco = await inventory.runInventory(OWNER.id, { ecosystem: "pypi" });
   assert.deepEqual(eco.packages.map((p) => p.packageName), ["django"]);
-  const search = await inventory.buildInventory(OWNER.id, { q: "clean" });
+  const search = await inventory.runInventory(OWNER.id, { q: "clean" });
   assert.equal(search.packages.length, 1);
+  const byProject = await inventory.runInventory(OWNER.id, { q: "evil" });
+  assert.deepEqual(byProject.packages.map((p) => p.packageName), ["django"]);
+  const page = await inventory.runInventory(OWNER.id, {}, { page: 2, limit: 2 });
+  assert.equal(page.packages.length, 1);
+  assert.equal(page.total, 3);
+
+  const listRes = makeRes();
+  await inventory.listAllPackages({ user: OWNER, query: { page: "2", limit: "2" } }, listRes);
+  assert.equal(listRes.body.pagination.totalPages, 2);
 
   const res = makeRes();
   await inventory.exportAllPackages({ user: OWNER, query: {} }, res);
@@ -320,9 +337,11 @@ test("all-packages filters and spreadsheet-safe CSV export", async (t) => {
 
 test("all-packages returns nothing for a user with no projects", async (t) => {
   t.mock.method(Project, "find", () => chain([]));
-  const r = await inventory.buildInventory(OUTSIDER.id, {});
+  const aggregate = t.mock.method(Scan, "aggregate", () => Promise.reject(new Error("must not be called")));
+  const r = await inventory.runInventory(OUTSIDER.id, {});
   assert.deepEqual(r.packages, []);
   assert.equal(r.summary.totalPackages, 0);
+  assert.equal(aggregate.mock.callCount(), 0);
 });
 
 // ---------- request id ----------

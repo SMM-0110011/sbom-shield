@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import ThemeToggle from "../ThemeToggle.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 
-const VERSION = "2.8";
+const VERSION = "2.9";
 
 export default function Navbar() {
   const { user, logout } = useAuth();

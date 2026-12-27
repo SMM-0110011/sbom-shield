@@ -16,13 +16,27 @@ const findingCtrl = require("../controllers/findingController");
 const inventoryCtrl = require("../controllers/inventoryController");
 
 const router = express.Router();
+const { isSupportedUpload, UPLOAD_HELP } = require("../utils/uploadTypes");
+const { httpError } = require("../utils/http");
+const crypto = require("crypto");
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  // Only dependency files are accepted; anything else is refused before it is read into memory
+  fileFilter: (_req, file, cb) =>
+    isSupportedUpload(file.originalname) ? cb(null, true) : cb(httpError(400, `Unsupported file type "${file.originalname}". ${UPLOAD_HELP}`)),
 });
 
 // Scans call several outside services, so they get a tighter limit than normal requests
-const ciLimiter = createRateLimiter({ max: 60, windowMs: 10 * 60 * 1000, message: "CI scan limit reached. Try again in a few minutes." });
+// Two layers: a generous per-address limit (it also covers wrong keys) and a per-key limit for each pipeline
+const ciIpLimiter = createRateLimiter({ max: 300, windowMs: 10 * 60 * 1000, message: "Too many CI requests from this address. Try again in a few minutes." });
+const keyDigest = (req) => crypto.createHash("sha256").update(String(req.headers["x-api-key"] || "")).digest("hex").slice(0, 16);
+const ciLimiter = createRateLimiter({
+  max: 60,
+  windowMs: 10 * 60 * 1000,
+  keyFn: (req) => (req.headers["x-api-key"] ? `key:${keyDigest(req)}` : `ip:${req.ip}`),
+  message: "CI scan limit reached. Try again in a few minutes.",
+});
 const scanLimiter = createRateLimiter({
   max: 30,
   windowMs: 10 * 60 * 1000,
@@ -38,7 +52,7 @@ for (const name of ["projectId", "scanId", "findingId", "memberId"]) {
 }
 
 // CI/CD quality gate, authenticated with a project API key instead of a login
-router.post("/ci/scan", ciLimiter, upload.single("lockfile"), asyncHandler(scanCtrl.ciScan));
+router.post("/ci/scan", ciIpLimiter, ciLimiter, upload.single("lockfile"), asyncHandler(scanCtrl.ciScan));
 
 // Everything below needs a valid session
 router.use(authMiddleware);

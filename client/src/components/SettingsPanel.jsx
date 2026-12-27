@@ -118,7 +118,7 @@ export default function SettingsPanel({ project, onProjectUpdated, onProjectDele
     }
     const data = await run(
       () => api(`/projects/${project._id}/members`, { method: "POST", body: { email: inviteEmail.trim(), role: inviteRole } }),
-      "Team member updated."
+      "Invitation processed. If that email belongs to a registered user, they now appear in the team list."
     );
     if (data) {
       onProjectUpdated(data);
