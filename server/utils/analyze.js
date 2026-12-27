@@ -13,17 +13,22 @@ function evaluateGate(findings, policy = {}) {
   const ignoreAccepted = policy.gateIgnoreAccepted !== false;
   const considered = findings.filter((f) => !(ignoreAccepted && f.status === "accepted_risk"));
 
-  const severe = considered.filter((f) => f.cveId && SEVERITY_RANK[f.severity] >= SEVERITY_RANK[threshold]);
-  const kev = considered.filter((f) => f.isKev);
+  // "none" turns the severity rule off; KEV and license rules can each be switched off too
+  const severe = threshold === "none" ? [] : considered.filter((f) => f.cveId && SEVERITY_RANK[f.severity] >= SEVERITY_RANK[threshold]);
+  const kev = policy.gateFailOnKev === false ? [] : considered.filter((f) => f.isKev);
   const licensePkgs = new Set(
-    considered.filter((f) => f.licenseRisk === "high").map((f) => `${f.ecosystem}::${f.packageName}@${f.installedVersion}`)
+    (policy.gateFailOnLicense === false ? [] : considered).filter((f) => f.licenseRisk === "high").map((f) => `${f.ecosystem}::${f.packageName}@${f.installedVersion}`)
   );
 
   const reasons = [];
   if (severe.length) reasons.push(`${severe.length} ${threshold}-or-higher vulnerabilit${severe.length === 1 ? "y" : "ies"}`);
   if (kev.length) reasons.push(`${kev.length} known-exploited (CISA KEV) finding${kev.length === 1 ? "" : "s"}`);
   if (licensePkgs.size) reasons.push(`${licensePkgs.size} package${licensePkgs.size === 1 ? "" : "s"} with a high-risk license`);
-  return { passed: reasons.length === 0, reasons };
+  return {
+    passed: reasons.length === 0,
+    reasons,
+    policy: { severity: threshold, failOnKev: policy.gateFailOnKev !== false, failOnLicense: policy.gateFailOnLicense !== false, ignoreAccepted },
+  };
 }
 
 // Pure function: turns parsed packages + OSV results + the previous scan's findings into everything

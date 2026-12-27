@@ -1,13 +1,29 @@
-const PLACEHOLDERS = ["change_this_to_a_strong_random_secret_key", "changeme", "secret"];
+// Validates environment settings once at startup so a weak or missing secret fails fast.
+const PLACEHOLDER = /change_this|changeme|your_secret|secret_key_here/i;
 
-// Fail at start-up, not at the first login, when the configuration is unsafe
-function checkEnv(env = process.env) {
-  const secret = env.JWT_SECRET || "";
-  if (!secret) return "JWT_SECRET is required. Copy server/.env.example to server/.env and set a strong secret.";
-  if (PLACEHOLDERS.includes(secret) || secret.length < 32) {
-    return "JWT_SECRET must be a random value of at least 32 characters (try: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\").";
+function loadConfig(env = process.env) {
+  const isProd = env.NODE_ENV === "production";
+  const secret = String(env.JWT_SECRET || "");
+  const warnings = [];
+
+  if (!secret) {
+    throw new Error("JWT_SECRET is required. Copy server/.env.example to server/.env and set a long random value.");
   }
-  return "";
+  if (isProd && (secret.length < 32 || PLACEHOLDER.test(secret))) {
+    throw new Error("JWT_SECRET is too weak for production. Use at least 32 random characters (openssl rand -hex 32).");
+  }
+  if (!isProd && (secret.length < 32 || PLACEHOLDER.test(secret))) {
+    warnings.push("JWT_SECRET looks weak. Fine for local development, never for production.");
+  }
+
+  const sessionHours = Math.min(168, Math.max(1, Number(env.SESSION_HOURS) || 8));
+  return {
+    isProd,
+    sessionHours,
+    cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === "true" : isProd,
+    trustProxy: env.TRUST_PROXY || "",
+    warnings,
+  };
 }
 
-module.exports = { checkEnv };
+module.exports = { loadConfig };

@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 
-const TOOL = { name: "SBOMShield", version: "2.6.1" };
+const TOOL = { name: "SBOMShield", version: require("../package.json").version };
 
 function purlFor(c) {
   const v = encodeURIComponent(c.version);
