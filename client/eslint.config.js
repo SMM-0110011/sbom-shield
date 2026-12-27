@@ -18,6 +18,9 @@ export default [
     settings: { react: { version: "18" } },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // The new React Compiler rule flags "set loading, then fetch" inside an effect, the standard teaching pattern
+      // used across this app. rules-of-hooks and exhaustive-deps stay on.
+      "react-hooks/set-state-in-effect": "off",
       "react/jsx-uses-react": "off",
       "react/jsx-uses-vars": "error",
       "no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],

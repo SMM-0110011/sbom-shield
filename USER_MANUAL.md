@@ -1,4 +1,4 @@
-# SBOMShield User Manual (version 2.8.0)
+# SBOMShield User Manual (version 2.9.0)
 
 SBOMShield checks your project's dependencies for known vulnerabilities and license problems, shows what to fix first, and tracks the fixes.
 
@@ -57,7 +57,7 @@ You stay signed in for 8 hours. **Logout** ends the session. **Dark/Light** swit
 Type a name and select **+ Project**. When a project is created, its **CI key** is shown once under **Policy & Team**. Copy it then; it cannot be shown again (rotate it to get a new one).
 
 ### B3. Scan
-**Upload Manifest** accepts: `package-lock.json`, `yarn.lock`, `bun.lock`, `poetry.lock`, `Pipfile.lock`, `requirements.txt`, `go.mod`, `pom.xml`, or CycloneDX JSON. `package.json` alone is not enough. To try it, upload `sample-vulnerable-package-lock.json`.
+**Upload Manifest** accepts: `package-lock.json`, `yarn.lock`, `bun.lock`, `poetry.lock`, `Pipfile.lock`, `requirements.txt`, `go.mod`, `pom.xml`, or CycloneDX JSON. Other file types (for example .exe, .png, .zip) are refused with a clear message. `package.json` alone is not enough. To try it, upload `sample-vulnerable-package-lock.json`.
 
 **Scan GitHub** takes a public repository address (up to 10 supported files are scanned).
 
@@ -102,7 +102,7 @@ Tick the boxes at the start of the rows (or the box in the header for the whole 
 - **CI gate**: choose the lowest severity that fails a pipeline (or none), whether known-exploited (KEV) findings fail it, whether high-risk licenses fail it, and whether Accepted Risk / Patched findings are ignored.
 - **Webhook**: Slack or Discord `https` incoming-webhook URL for alerts on new critical or known-exploited findings.
 - **Monitoring**: re-checks the project every 6 hours while the server runs.
-- **Team**: invite people who already have an account.
+- **Team**: invite people who already have an account. The answer is the same whether or not the email is registered (so the form cannot be used to find out who has an account); a registered person simply appears in the team list.
 
 ### B7. CI/CD
 ```bash

@@ -131,14 +131,16 @@ async function deleteProject(req, res) {
   if (!isOwner(project, req.user)) {
     return res.status(403).json({ error: "Only the project owner can delete this project" });
   }
-  await Promise.all([
-    Finding.deleteMany({ projectId: project._id }),
-    Scan.deleteMany({ projectId: project._id }),
-    Activity.deleteMany({ projectId: project._id }),
-    Project.deleteOne({ _id: project._id }),
-  ]);
+  // Children first, the project last, one step at a time. If anything fails part-way the project still
+  // exists, so the owner can simply press Delete again (every step is safe to repeat). No orphans are possible.
+  await Finding.deleteMany({ projectId: project._id });
+  await Scan.deleteMany({ projectId: project._id });
+  await Activity.deleteMany({ projectId: project._id });
+  await Project.deleteOne({ _id: project._id });
   res.json({ deleted: true, id: String(project._id) });
 }
+
+const INVITE_NEUTRAL = "Invitation processed. If that email belongs to a registered user, they now appear in the team list.";
 
 async function inviteMember(req, res) {
   const project = await Project.findById(req.params.projectId);
@@ -149,9 +151,9 @@ async function inviteMember(req, res) {
 
   const { email, role } = req.body;
   const invitee = await User.findOne({ email });
-  if (!invitee) return res.status(404).json({ error: "No registered user has that email address" });
-  if (String(invitee._id) === ownerIdOf(project)) {
-    return res.status(400).json({ error: "This user is already the project owner" });
+  // Same answer whether or not the email has an account, so this route cannot be used to look up who is registered
+  if (!invitee || String(invitee._id) === ownerIdOf(project)) {
+    return res.json({ ...sanitizeProjectForUser(project, req.user), inviteMessage: INVITE_NEUTRAL });
   }
 
   const existing = project.members.find((m) => String(m.userId) === String(invitee._id));
@@ -164,7 +166,7 @@ async function inviteMember(req, res) {
     await project.save();
     await recordActivity(project, req, "invited a member", `${invitee.email} as ${role}`, "team");
   }
-  res.json(sanitizeProjectForUser(project, req.user));
+  res.json({ ...sanitizeProjectForUser(project, req.user), inviteMessage: INVITE_NEUTRAL });
 }
 
 async function removeMember(req, res) {

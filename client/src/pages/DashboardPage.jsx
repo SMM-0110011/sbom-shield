@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import ProjectBar from "../components/ProjectBar.jsx";
 import KpiCards from "../components/KpiCards.jsx";
-import SeverityChart from "../components/SeverityChart.jsx";
 import ScanSummary from "../components/ScanSummary.jsx";
 import FindingsTable from "../components/FindingsTable.jsx";
-import TrendChart from "../components/TrendChart.jsx";
 import ScanComparePanel from "../components/ScanComparePanel.jsx";
 import FindingDrawer from "../components/FindingDrawer.jsx";
 import { EmptyState, LoadingState } from "../components/LoadingState.jsx";
+
+// The chart library is the heaviest part of the app, so it is downloaded only when a scan is on screen
+const SeverityChart = lazy(() => import("../components/SeverityChart.jsx"));
+const TrendChart = lazy(() => import("../components/TrendChart.jsx"));
 
 const PAGE_SIZE = 25;
 const NO_BANNER = { type: "", text: "" };
@@ -223,10 +225,12 @@ export default function DashboardPage() {
             <>
               <ScanSummary scan={scan} />
               <KpiCards scan={scan} />
-              <div className="chart-row">
-                <SeverityChart counts={scan.severityCounts} />
-                <TrendChart projectId={selectedId} fileName={scan.fileName} refreshKey={scans.length} />
-              </div>
+              <Suspense fallback={<LoadingState message="Loading charts..." />}>
+                <div className="chart-row">
+                  <SeverityChart counts={scan.severityCounts} />
+                  <TrendChart projectId={selectedId} fileName={scan.fileName} refreshKey={scans.length} />
+                </div>
+              </Suspense>
               <ScanComparePanel scans={scans} currentId={selectedScanId} />
               <FindingsTable
                 scanId={selectedScanId}

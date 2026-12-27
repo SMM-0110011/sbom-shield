@@ -1,6 +1,6 @@
 {
   "name": "sbomshield-server",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "private": true,
   "main": "index.js",
   "engines": {
@@ -11,6 +11,8 @@
     "dev": "node --watch index.js",
     "test": "node --test",
     "seed": "node scripts/seed.js",
+    "openapi": "node scripts/gen-openapi.js",
+    "test:integration": "node --test \"tests/integration/*.int.js\"",
     "audit": "npm audit --omit=dev"
   },
   "dependencies": {
@@ -22,5 +24,8 @@
     "mongoose": "^9.13.0",
     "multer": "^2.0.0",
     "node-cron": "^4.6.0"
+  },
+  "devDependencies": {
+    "mingo": "^7.2.8"
   }
 }

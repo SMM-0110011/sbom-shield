@@ -102,7 +102,6 @@ export default function PackagesPage() {
       </section>
 
       {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {data?.truncated && <div className="alert alert-warn">Very large portfolio: only the first 50,000 findings were read.</div>}
 
       {s && (
         <section className="kpi-grid">
