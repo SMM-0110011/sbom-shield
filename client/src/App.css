@@ -178,7 +178,7 @@ select { max-width: 100%; }
 .scan-actions select { min-width: 0; flex: 1 1 200px; text-overflow: ellipsis; }
 .file-btn { text-align: center; }
 
-/* 2.6.3 additions */
+/* 2.7.0 additions */
 .check-col { width: 34px; text-align: center; }
 .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--accent); border-radius: 10px; }
 .gate-box { border: 1px solid var(--border, #cbd5e1); border-radius: 10px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; }

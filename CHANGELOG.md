@@ -1,7 +1,7 @@
 # Changelog
 
-## 2.6.3 (2026-12-20)
-Release 2.6.1 (the file you uploaded) was checked against 2.6.2 (the build delivered earlier): the two zips are byte-for-byte identical, so nothing needed merging. 2.6.3 builds on that single code base.
+## 2.7.0 (2026-12-20)
+Release 2.6.1 (the file you uploaded) was checked against 2.6.2 (the build delivered earlier): the two zips are byte-for-byte identical, so nothing needed merging. 2.7.0 builds on that single code base.
 
 ### New features
 - **Changes since the previous scan:** compares a scan with the earlier scan of the same file and lists new and fixed findings (`GET /api/scans/:id/compare/:otherId`).

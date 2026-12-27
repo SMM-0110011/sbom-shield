@@ -1,4 +1,4 @@
-# SBOMShield User Manual (version 2.6.3)
+# SBOMShield User Manual (version 2.7.0)
 
 SBOMShield checks your project’s dependencies for known vulnerabilities and license problems, helps you decide what to fix first and tracks the fixes. For installation, see [README.md](README.md).
 
@@ -105,7 +105,7 @@ Select **Export CSV** for spreadsheets or **Export CycloneDX** for an SBOM file.
 - Sessions last 8 hours.
 
 
-## New in 2.6.3
+## New in 2.7.0
 - **Changes since the previous scan:** after you scan the same file again, a card lists what is new and what was fixed. A line chart shows Critical and High counts over time.
 - **Bulk triage:** tick the boxes at the left of the findings table (or the top box for the whole page), then choose **Set status…**. Developers cannot accept risk on Critical/High findings; those rows are skipped and you are told how many.
 - **CI gate rules:** in **Policy & Team** choose which findings block a build. Owners and Security Leads can change this.

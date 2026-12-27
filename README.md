@@ -1,8 +1,8 @@
-# SBOMShield Enterprise — Release 2.6.3
+# SBOMShield Enterprise — Release 2.5.0
 
 Automated Software Bill of Materials (SBOM), Vulnerability Intelligence (**OSV.dev**, **CISA KEV**, **EPSS**), and SPDX License Risk Governance built with the **MERN stack**.
 
-## What's New in Release 2.6.3
+## What's New in Release 2.7.0
 Scan comparison, risk-over-time chart, bulk triage, configurable CI gate, sign-out-everywhere, request ids and a readiness probe. See [CHANGELOG.md](CHANGELOG.md) and `docs/CI_GATE_EXAMPLE.md`.
 
 ## Release 2.6.0 highlights
@@ -43,4 +43,4 @@ Create `.env` beside `docker-compose.yml` with `JWT_SECRET`, `MONGO_ROOT_USER`, 
 - **Developer:** `karthik.nair@fintech-demo.local` / `ShieldDev@2026`
 
 ## API testing
-Import `docs/SBOMShield_v2.6.3.postman_collection.json`. Log in, copy the returned `token` into the `token` variable.
+Import `docs/SBOMShield_v2.7.0.postman_collection.json`. Log in, copy the returned `token` into the `token` variable.

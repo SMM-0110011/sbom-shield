@@ -29,7 +29,7 @@ function createApp() {
   app.use(express.json({ limit: "2mb" }));
   app.use("/api", createRateLimiter({ max: 180, windowMs: 60 * 1000 }));
 
-  app.get("/api/health", (_req, res) => res.json({ ok: true, version: "2.6.3" }));
+  app.get("/api/health", (_req, res) => res.json({ ok: true, version: "2.7.0" }));
   // Readiness: 200 only when MongoDB is connected, so Docker / load balancers stop sending traffic to a broken instance
   app.get("/api/ready", (_req, res) => {
     const ready = mongoose.connection.readyState === 1;
