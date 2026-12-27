@@ -1,6 +1,6 @@
 import { Component } from "react";
 
-// Without this, one rendering bug leaves the user with a blank white page
+// If a component crashes while rendering, show a message instead of a blank page
 export default class ErrorBoundary extends Component {
   state = { failed: false };
 
@@ -15,11 +15,10 @@ export default class ErrorBoundary extends Component {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="page-container">
-        <div className="alert alert-error" role="alert">
-          <span>Something went wrong while showing this page. Your data is safe.</span>
-          <button className="btn-outline btn-sm" onClick={() => window.location.assign("/dashboard")}>Reload dashboard</button>
-        </div>
+      <div className="state-box">
+        <h4>Something went wrong</h4>
+        <p className="muted">Reload the page. If it keeps happening, check the browser console.</p>
+        <button className="btn-primary" onClick={() => window.location.reload()}>Reload</button>
       </div>
     );
   }

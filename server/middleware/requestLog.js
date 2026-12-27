@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 
-// Gives every request an id (returned in X-Request-Id, so a user can quote it) and writes one log line per request.
-// Only the method, path and timing are logged: never query strings, bodies, cookies or keys.
+// Gives every request an id (sent back in X-Request-Id so a user can quote it) and writes one log line per request.
+// Only method, path and timing are logged: never query strings, bodies, cookies or keys.
 function requestLog(req, res, next) {
   const id = crypto.randomUUID();
   const started = process.hrtime.bigint();

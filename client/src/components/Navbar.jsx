@@ -2,12 +2,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import ThemeToggle from "../ThemeToggle.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 
-const links = [
-  { to: "/dashboard", label: "Dashboard" },
-  { to: "/settings", label: "Policy & Team" },
-  { to: "/account", label: "Account" },
-  { to: "/help", label: "Help" },
-];
+const VERSION = "2.8";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -23,19 +18,18 @@ export default function Navbar() {
       <div className="brand-group">
         <img src="/favicon.svg" alt="SBOMShield logo" className="brand-logo" />
         <div>
-          <h1 className="brand-title">SBOMShield <span className="version-pill">v2.7</span></h1>
-          <div className="muted small">
-            Signed in as <strong>{user?.name}</strong> ({user?.role})
-          </div>
+          <h1 className="brand-title">SBOMShield <span className="version-pill">v{VERSION}</span></h1>
+          <div className="muted small">Signed in as <strong>{user?.name}</strong></div>
         </div>
       </div>
 
       <nav className="nav-links" aria-label="Main">
-        {links.map((l) => (
-          <NavLink key={l.to} to={l.to} className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>
-            {l.label}
-          </NavLink>
-        ))}
+        <NavLink to="/dashboard" className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>Dashboard</NavLink>
+        <NavLink to="/packages" className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>Packages</NavLink>
+        <NavLink to="/history" className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>History</NavLink>
+        <NavLink to="/settings" className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>Policy &amp; Team</NavLink>
+        <NavLink to="/account" className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>Account</NavLink>
+        <NavLink to="/help" className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>Help</NavLink>
         <ThemeToggle />
         <button className="btn-outline" onClick={handleLogout}>Logout</button>
       </nav>

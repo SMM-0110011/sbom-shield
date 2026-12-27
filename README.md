@@ -1,46 +1,52 @@
-# SBOMShield Enterprise — Release 2.5.0
+# SBOMShield Enterprise 2.8.0
 
-Automated Software Bill of Materials (SBOM), Vulnerability Intelligence (**OSV.dev**, **CISA KEV**, **EPSS**), and SPDX License Risk Governance built with the **MERN stack**.
+Software Bill of Materials (SBOM) and vulnerability governance on the MERN stack. Upload a dependency file (or point at a GitHub repo) and get vulnerabilities from **OSV.dev**, **CISA KEV** and **EPSS** flags, license risk against your policy, triage with roles, a CI pass/fail gate, a project history of who did what, scan comparison and trends, an all-packages view with a security score, and CycloneDX / SPDX / CSV exports.
 
-## What's New in Release 2.7.0
-Scan comparison, risk-over-time chart, bulk triage, configurable CI gate, sign-out-everywhere, request ids and a readiness probe. See [CHANGELOG.md](CHANGELOG.md) and `docs/CI_GATE_EXAMPLE.md`.
+## Requirements
+- Node.js 20.19 or newer
+- MongoDB 6+ (local, Docker or Atlas)
 
-## Release 2.6.0 highlights
-See [CHANGELOG.md](CHANGELOG.md). Highlights: HttpOnly-cookie login (no token in `localStorage`), hashed CI keys, correct 4xx errors, private MongoDB in Docker, React Router, server-side paging, 47 tests.
-
-## Quick Start (Node 20+)
-
-### 1. Backend
+## Run locally (3 terminals)
 ```bash
+# 1. MongoDB: use your local service, or:
+docker run -d --name sbom-mongo -p 127.0.0.1:27017:27017 mongo:7
+
+# 2. API
 cd server
-cp .env.example .env
-# set JWT_SECRET (32+ random characters):
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+cp .env.example .env          # set JWT_SECRET (openssl rand -hex 32)
 npm install
-npm run seed      # optional: realistic demo data (prints a demo CI key once)
-npm test          # 47 tests
-npm start         # http://localhost:5000
-```
-MongoDB must be running locally (or put an Atlas URI in `MONGO_URI`).
+npm run seed                  # optional demo data
+npm start                     # http://localhost:5000/api/health
 
-### 2. Frontend
-```bash
+# 3. Web app
 cd client
 npm install
-npm run dev       # http://localhost:5173 (proxies /api to the server)
+npm run dev                   # http://localhost:5173  (/api is proxied to port 5000)
+```
+Demo accounts (after `npm run seed`): `ananya.rao@fintech-demo.local` / `ShieldLead@2026` (security lead), `karthik.nair@fintech-demo.local` / `ShieldDev@2026` (developer). The seed prints a CI key once.
+
+## Run with Docker
+```bash
+cp .env.example .env     # set MONGO_PASSWORD and JWT_SECRET
+docker compose up --build
+# open http://localhost:8080
+```
+Only the web port is published. MongoDB stays on the private network.
+
+## Tests and checks
+```bash
+cd server && npm test            # 104 tests
+cd client && npm run lint && npm run build
+npm audit                        # in each folder
+```
+The server tests use mocked database models, so they do not need MongoDB.
+
+## CI gate example
+```bash
+curl -s -X POST http://localhost:5000/api/ci/scan \
+  -H "x-api-key: $SBOMSHIELD_KEY" -F "lockfile=@package-lock.json"
+# HTTP 200 = gate passed, 422 = gate failed (the JSON has "gate", "reason" and "policy")
 ```
 
-### 3. Everything in Docker (optional)
-Create `.env` beside `docker-compose.yml` with `JWT_SECRET`, `MONGO_ROOT_USER`, `MONGO_ROOT_PASSWORD` (letters and numbers only), then `docker compose up --build` and open http://localhost:8080. MongoDB is not reachable from outside the compose network.
-
-## Upgrading from 2.5.0 / 2.4.0
-- Regenerate `JWT_SECRET` if it is shorter than 32 characters. Everyone must log in again.
-- Existing CI keys keep working and are converted to hashes on first use.
-- Passwords created earlier still work; the new 8-character rule applies to new passwords.
-
-## Demo Accounts (after `npm run seed`)
-- **Owner / Security Lead:** `ananya.rao@fintech-demo.local` / `ShieldLead@2026`
-- **Developer:** `karthik.nair@fintech-demo.local` / `ShieldDev@2026`
-
-## API testing
-Import `docs/SBOMShield_v2.7.0.postman_collection.json`. Log in, copy the returned `token` into the `token` variable.
+## Layout
+`server/` routes, controllers, models, middleware, utils (parsers, OSV client, exporters), tests, seed. `client/` React 18 + Vite + React Router. `docs/` Postman collection. Build checks also run on GitHub (`.github/workflows/ci.yml`); `docs/CI_GATE_EXAMPLE.md` shows how to wire the gate into a pipeline. See `USER_MANUAL.md` for the step-by-step guide and `CHANGELOG.md` for what changed.

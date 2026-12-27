@@ -107,7 +107,7 @@ const PROBLEMS = [
   ["“permission denied” or EACCES", "Check that you are in your own project folder. Avoid using sudo."],
   ["Python: “externally-managed-environment”", "Use a virtual environment: python3 -m venv .venv, then source .venv/bin/activate."],
   ["The version did not change", "Check the folder you are in. For an indirect package, upgrade its parent."],
-  ["No supported manifest found", "Upload package-lock.json, bun.lock, requirements.txt, go.mod, pom.xml or CycloneDX JSON."],
+  ["No supported manifest found", "Upload package-lock.json, yarn.lock, bun.lock, poetry.lock, Pipfile.lock, requirements.txt, go.mod, pom.xml or CycloneDX JSON."],
   ["GitHub request limit reached", "Wait up to an hour, or upload the file instead."],
   ["OSV query or lookup failed", "The vulnerability service is unavailable. Scan again later."],
 ];

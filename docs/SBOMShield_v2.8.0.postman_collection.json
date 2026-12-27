@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "SBOMShield Enterprise v2.6.1 API",
+    "name": "SBOMShield Enterprise v2.8.0 API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Cookie login: Postman keeps the sbom_session cookie automatically. For POST/PUT/PATCH/DELETE copy the sbom_csrf cookie value into the {{csrf}} variable. Alternatively log in with header x-return-token: true and send 'Authorization: Bearer <token>' (no CSRF header needed)."
+    "description": "Cookie login: Postman keeps the sbom_session cookie automatically. For POST/PUT/PATCH/DELETE copy the sbom_csrf cookie value into the {{csrf}} variable. Alternatively log in with header x-return-token: true and send 'Authorization: Bearer <token>' (no CSRF header needed). Readiness: GET {{baseUrl}}/ready."
   },
   "variable": [
     {
@@ -31,6 +31,10 @@
     },
     {
       "key": "findingId",
+      "value": ""
+    },
+    {
+      "key": "scanId2",
       "value": ""
     }
   ],
@@ -160,7 +164,7 @@
         "url": "{{baseUrl}}/projects/{{projectId}}",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"allowedLicenses\": [\n    \"MIT\",\n    \"Apache-2.0\"\n  ],\n  \"gateSeverity\": \"high\",\n  \"gateIgnoreAccepted\": true,\n  \"autoMonitor\": false\n}"
+          "raw": "{\n  \"allowedLicenses\": [\n    \"MIT\",\n    \"Apache-2.0\"\n  ],\n  \"gateSeverity\": \"high\",\n  \"gateIgnoreAccepted\": true,\n  \"gateFailOnKev\": true,\n  \"gateFailOnLicense\": false,\n  \"autoMonitor\": false\n}"
         }
       }
     },
@@ -225,11 +229,11 @@
       }
     },
     {
-      "name": "Activity log",
+      "name": "Project history (all members; ?user=&type=&page=&limit=)",
       "request": {
         "method": "GET",
         "header": [],
-        "url": "{{baseUrl}}/projects/{{projectId}}/activity"
+        "url": "{{baseUrl}}/projects/{{projectId}}/activity?type=finding&page=1&limit=25"
       }
     },
     {
@@ -392,6 +396,101 @@
             }
           ]
         }
+      }
+    },
+    {
+      "name": "Change password (ends other sessions)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/password",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"Passw0rd1\",\n  \"newPassword\": \"Newpass123\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Sign out everywhere",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/logout-all"
+      }
+    },
+    {
+      "name": "Risk trend for a file",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/projects/{{projectId}}/trend?file=package-lock.json"
+      }
+    },
+    {
+      "name": "Compare two scans",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/scans/compare?base={{scanId}}&target={{scanId2}}"
+      }
+    },
+    {
+      "name": "Bulk triage",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/scans/{{scanId}}/findings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ids\": [\n    \"{{findingId}}\"\n  ],\n  \"status\": \"in_progress\",\n  \"remediationNote\": \"Working on it\"\n}"
+        }
+      }
+    },
+    {
+      "name": "All packages (inventory)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/packages?kevOnly=true&sort=risk&page=1&limit=30"
+      }
+    },
+    {
+      "name": "All packages CSV",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/packages/export"
+      }
+    },
+    {
+      "name": "Readiness probe",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/ready"
       }
     }
   ]

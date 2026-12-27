@@ -1,56 +1,44 @@
-# Production-style stack: MongoDB is private (no published port) and password-protected;
-# the only public entry point is the web container on http://localhost:8080.
-#
-# Create a .env file next to this one first:
-#   JWT_SECRET=<random, 32+ characters>
-#   MONGO_ROOT_USER=sbomshield
-#   MONGO_ROOT_PASSWORD=<strong password, letters and numbers only>
+# Production-style stack: nginx (web) -> Express (server) -> MongoDB (private network, password protected)
+# Usage: copy .env.example to .env, fill in the values, then run: docker compose up --build
 services:
   mongo:
     image: mongo:7
-    command: ["mongod", "--auth"]
+    restart: unless-stopped
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD}
-    # no "ports:" on purpose - only containers on this compose network can reach the database
-    expose:
-      - "27017"
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-sbom}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?set MONGO_PASSWORD in .env}
     volumes:
       - mongo_data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
       timeout: 5s
-      retries: 6
+      retries: 10
+    # no "ports": the database is reachable only from other containers
 
   server:
     build: ./server
+    restart: unless-stopped
     environment:
-      - PORT=5000
-      - NODE_ENV=production
-      - TRUST_PROXY=1
-      - MONGO_URI=mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongo:27017/sbomshield?authSource=admin
-      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET}
-      - CORS_ORIGIN=http://localhost:8080
-    expose:
-      - "5000"
-    healthcheck:
-      # /api/ready answers 200 only when MongoDB is connected
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
+      PORT: 5000
+      NODE_ENV: production
+      MONGO_URI: mongodb://${MONGO_USER:-sbom}:${MONGO_PASSWORD}@mongo:27017/sbomshield?authSource=admin
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -hex 32)}
+      CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: 1
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     depends_on:
       mongo:
         condition: service_healthy
 
-  client:
+  web:
     build: ./client
+    restart: unless-stopped
     ports:
       - "8080:80"
     depends_on:
-      server:
-        condition: service_healthy
+      - server
 
 volumes:
   mongo_data:
