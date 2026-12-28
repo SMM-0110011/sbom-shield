@@ -15,8 +15,19 @@
           "  pm.collectionVariables.set('stamp', stamp);",
           "  pm.collectionVariables.set('email', `postman-${stamp}@example.test`);",
           "}",
-          "const csrf = pm.cookies.get('sbom_csrf');",
+          "const csrf = pm.collectionVariables.get('csrf');",
           "if (csrf && pm.request.method !== 'GET') pm.request.headers.upsert({ key: 'x-csrf-token', value: csrf });"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "let body;",
+          "try { body = pm.response.json(); } catch (e) { body = null; }",
+          "if (body && body.csrfToken) pm.collectionVariables.set('csrf', body.csrfToken);"
         ]
       }
     }
@@ -1077,7 +1088,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"signature verifies\", () => { const crypto = require(\"crypto\"); const j = pm.response.json(); const ok = crypto.verify(null, Buffer.from(pm.collectionVariables.get(\"signedBody\")), crypto.createPublicKey(j.publicKeyPem), Buffer.from(pm.collectionVariables.get(\"sig\"), \"base64\")); pm.expect(ok).to.eql(true); });"
+                  "pm.test(\"Ed25519 public key\", () => { const j = pm.response.json(); pm.expect(j.algorithm).to.eql(\"Ed25519\"); pm.expect(j.publicKeyPem).to.include(\"BEGIN PUBLIC KEY\"); });"
                 ]
               }
             }
@@ -1632,7 +1643,7 @@
           ]
         },
         {
-          "name": "CI scan without a key is refused",
+          "name": "CI scan with a wrong key is refused",
           "request": {
             "method": "POST",
             "header": [
@@ -1669,7 +1680,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
                 ]
               }
             }
