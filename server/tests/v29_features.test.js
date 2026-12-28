@@ -165,32 +165,7 @@ test("the lockout model has a TTL index so MongoDB cleans up by itself", () => {
   assert.equal(ttl[1].expireAfterSeconds, 0);
 });
 
-// ---------- project delete ----------
-
-test("project delete removes children first and the project last", async (t) => {
-  const order = [];
-  t.mock.method(Project, "findById", async () => fakeProject());
-  t.mock.method(Finding, "deleteMany", async () => order.push("findings"));
-  t.mock.method(Scan, "deleteMany", async () => order.push("scans"));
-  t.mock.method(Activity, "deleteMany", async () => order.push("activity"));
-  t.mock.method(Project, "deleteOne", async () => order.push("project"));
-  const res = makeRes();
-  await projectCtrl.deleteProject({ user: OWNER, params: { projectId: ID(100) } }, res);
-  assert.deepEqual(order, ["findings", "scans", "activity", "project"]);
-  assert.equal(res.body.deleted, true);
-});
-
-test("if a step fails the project is NOT deleted, so no orphans and the owner can retry", async (t) => {
-  const order = [];
-  t.mock.method(Project, "findById", async () => fakeProject());
-  t.mock.method(Finding, "deleteMany", async () => order.push("findings"));
-  t.mock.method(Scan, "deleteMany", async () => { throw new Error("db hiccup"); });
-  t.mock.method(Activity, "deleteMany", async () => order.push("activity"));
-  const del = t.mock.method(Project, "deleteOne", async () => order.push("project"));
-  await assert.rejects(projectCtrl.deleteProject({ user: OWNER, params: { projectId: ID(100) } }, makeRes()), /db hiccup/);
-  assert.equal(del.mock.callCount(), 0);
-  assert.deepEqual(order, ["findings"]);
-});
+// project delete behaviour is covered in v30_history.test.js (history is now kept)
 
 // ---------- upload filter ----------
 

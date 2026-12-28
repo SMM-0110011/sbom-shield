@@ -48,12 +48,18 @@ function sanitizeProjectForUser(project, user, { newCiKey } = {}) {
   return obj;
 }
 
-const ACTIVITY_TYPES = ["project", "scan", "finding", "team", "security", "settings", "automation"];
+const ACTIVITY_TYPES = ["project", "scan", "finding", "team", "security", "settings", "automation", "deletion", "package"];
+
+// Keeps one line small: counts plus at most 100 package names
+const capList = (list, n = 100) => (Array.isArray(list) ? list.slice(0, n).map((x) => String(x).slice(0, 120)) : undefined);
 
 // One line in the project's history: who did what. Never blocks the real action if saving the line fails.
-async function recordActivity(project, req, action, detail = "", type = "project") {
+async function recordActivity(project, req, action, detail = "", type = "project", meta) {
   return writeActivity({
     projectId: project._id,
+    projectName: project.name,
+    projectOwnerId: project.ownerId,
+    meta,
     userId: req.user.id,
     userName: req.user.name,
     role: getWorkspaceRole(project, req.user),
@@ -64,8 +70,8 @@ async function recordActivity(project, req, action, detail = "", type = "project
 }
 
 // For actions with no signed-in person: the CI pipeline or the scheduled monitor
-function recordSystemActivity(project, who, role, action, detail = "", type = "automation") {
-  return writeActivity({ projectId: project._id, userName: who, role, action, detail, type });
+function recordSystemActivity(project, who, role, action, detail = "", type = "automation", meta) {
+  return writeActivity({ projectId: project._id, projectName: project.name, projectOwnerId: project.ownerId, userName: who, role, action, detail, type, meta });
 }
 
 async function writeActivity({ detail, ...rest }) {
@@ -131,11 +137,13 @@ async function deleteProject(req, res) {
   if (!isOwner(project, req.user)) {
     return res.status(403).json({ error: "Only the project owner can delete this project" });
   }
+  // The history is KEPT (it is the audit trail): one last line says who deleted the project and how much went with it.
+  const [scanCount, findingCount] = await Promise.all([Scan.countDocuments({ projectId: project._id }), Finding.countDocuments({ projectId: project._id })]);
+  await recordActivity(project, req, "deleted the project", `${project.name}: ${scanCount} scan(s) and ${findingCount} finding(s) removed`, "deletion", { scanCount, findingCount });
   // Children first, the project last, one step at a time. If anything fails part-way the project still
   // exists, so the owner can simply press Delete again (every step is safe to repeat). No orphans are possible.
   await Finding.deleteMany({ projectId: project._id });
   await Scan.deleteMany({ projectId: project._id });
-  await Activity.deleteMany({ projectId: project._id });
   await Project.deleteOne({ _id: project._id });
   res.json({ deleted: true, id: String(project._id) });
 }
@@ -224,6 +232,7 @@ async function getActivity(req, res) {
 }
 
 module.exports = {
+  capList,
   recordSystemActivity,
   ACTIVITY_TYPES,
   hasAccess,

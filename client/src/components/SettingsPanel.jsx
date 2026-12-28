@@ -25,8 +25,10 @@ function CiKeyBox({ project, issuedKey, onRotate }) {
       {fresh ? (
         <div className="key-once">
           <p className="small"><strong>Copy this key now.</strong> It is stored only as a hash, so it cannot be shown again.</p>
-          <code className="ci-key">{fresh}</code>
-          <button type="button" className="btn-outline btn-sm" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+          <div className="key-copy-row">
+            <code className="ci-key">{fresh}</code>
+            <button type="button" className="btn-outline btn-sm copy-btn" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+          </div>
         </div>
       ) : (
         <p className="small">

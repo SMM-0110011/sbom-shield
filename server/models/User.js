@@ -13,6 +13,15 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: { type: String, required: true },
     tokenVersion: { type: Number, default: 0 },
+    emailVerified: { type: Boolean, default: false },
+    // 2FA: the seed is stored encrypted, recovery codes only as hashes
+    twoFactor: {
+      enabled: { type: Boolean, default: false },
+      secretEnc: { type: String, default: "", select: false },
+      pendingSecretEnc: { type: String, default: "", select: false },
+      recoveryHashes: { type: [String], default: [], select: false },
+      lastStep: { type: Number, default: 0, select: false },
+    },
     role: { type: String, enum: ["developer", "security_lead"], default: "developer" },
   },
   { timestamps: true }

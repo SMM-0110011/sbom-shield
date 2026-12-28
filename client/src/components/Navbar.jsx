@@ -1,8 +1,8 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import ThemeToggle from "../ThemeToggle.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+import BrandMark, { SUBTITLE } from "./BrandMark.jsx";
 
-const VERSION = "2.9";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -15,13 +15,9 @@ export default function Navbar() {
 
   return (
     <header className="topbar">
-      <div className="brand-group">
-        <img src="/favicon.svg" alt="SBOMShield logo" className="brand-logo" />
-        <div>
-          <h1 className="brand-title">SBOMShield <span className="version-pill">v{VERSION}</span></h1>
-          <div className="muted small">Signed in as <strong>{user?.name}</strong></div>
-        </div>
-      </div>
+      <BrandMark>
+        <div className="muted small">{SUBTITLE} · signed in as <strong>{user?.name}</strong></div>
+      </BrandMark>
 
       <nav className="nav-links" aria-label="Main">
         <NavLink to="/dashboard" className={({ isActive }) => `nav-btn ${isActive ? "active" : ""}`}>Dashboard</NavLink>

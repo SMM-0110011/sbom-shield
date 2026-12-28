@@ -4,6 +4,44 @@ on:
   push:
   pull_request:
 jobs:
+  # Proves the commands in the README work on every operating system
+  cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm run setup
+      - run: npm run install:all
+      - run: npm test
+      - run: npm run build
+  postman:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm --prefix server ci
+      - name: Start API and run the Postman collection
+        shell: bash
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/sbomshield_postman
+          JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+          METRICS_TOKEN: ci-metrics-token
+          PORT: "5055"
+          CORS_ORIGIN: http://localhost:5173
+        run: |
+          node server/index.js &
+          for i in $(seq 1 30); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
+          npx --yes newman run docs/SBOMShield_v3.0.0.postman_collection.json --env-var baseUrl=http://localhost:5055 --env-var metricsToken=ci-metrics-token
   server:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: server } }

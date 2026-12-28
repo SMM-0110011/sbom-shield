@@ -1,8 +1,9 @@
 const crypto = require("crypto");
-const { sessionHours } = require("../utils/tokens");
+const { refreshDays } = require("../utils/tokens");
 
 const SESSION_COOKIE = "sbom_session";
 const CSRF_COOKIE = "sbom_csrf";
+const REFRESH_COOKIE = "sbom_refresh";
 
 function parseCookies(header = "") {
   const out = {};
@@ -25,22 +26,25 @@ function secureFlag() {
   return process.env.NODE_ENV === "production";
 }
 
-function serialize(name, value, { httpOnly, maxAgeSeconds }) {
-  const parts = [`${name}=${encodeURIComponent(value)}`, "Path=/", "SameSite=Strict", `Max-Age=${maxAgeSeconds}`];
+function serialize(name, value, { httpOnly, maxAgeSeconds, path = "/" }) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${path}`, "SameSite=Strict", `Max-Age=${maxAgeSeconds}`];
   if (httpOnly) parts.push("HttpOnly");
   if (secureFlag()) parts.push("Secure");
   return parts.join("; ");
 }
 
-// Session JWT: HttpOnly (JavaScript cannot read it, so an XSS bug cannot steal it).
-// CSRF token: readable by the app, which sends it back in a header (double-submit pattern).
-function setSessionCookies(res, token) {
+// Access JWT: HttpOnly (JavaScript cannot read it, so an XSS bug cannot steal it). The cookie outlives the JWT inside it,
+// so an expired access token produces a clear 401 that the app answers by calling /auth/refresh.
+// Refresh token: HttpOnly and only sent to /api/auth. CSRF token: readable by the app, sent back in a header.
+function setSessionCookies(res, accessToken, refreshToken) {
   const csrf = crypto.randomBytes(24).toString("hex");
-  const maxAgeSeconds = sessionHours() * 3600;
-  res.setHeader("Set-Cookie", [
-    serialize(SESSION_COOKIE, token, { httpOnly: true, maxAgeSeconds }),
+  const maxAgeSeconds = refreshDays() * 86400;
+  const cookies = [
+    serialize(SESSION_COOKIE, accessToken, { httpOnly: true, maxAgeSeconds }),
     serialize(CSRF_COOKIE, csrf, { httpOnly: false, maxAgeSeconds }),
-  ]);
+  ];
+  if (refreshToken) cookies.push(serialize(REFRESH_COOKIE, refreshToken, { httpOnly: true, maxAgeSeconds, path: "/api/auth" }));
+  res.setHeader("Set-Cookie", cookies);
   return csrf;
 }
 
@@ -48,6 +52,7 @@ function clearSessionCookies(res) {
   res.setHeader("Set-Cookie", [
     serialize(SESSION_COOKIE, "", { httpOnly: true, maxAgeSeconds: 0 }),
     serialize(CSRF_COOKIE, "", { httpOnly: false, maxAgeSeconds: 0 }),
+    serialize(REFRESH_COOKIE, "", { httpOnly: true, maxAgeSeconds: 0, path: "/api/auth" }),
   ]);
 }
 
@@ -60,6 +65,7 @@ function safeEqual(a, b) {
 module.exports = {
   SESSION_COOKIE,
   CSRF_COOKIE,
+  REFRESH_COOKIE,
   parseCookies,
   setSessionCookies,
   clearSessionCookies,

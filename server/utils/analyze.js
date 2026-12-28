@@ -40,6 +40,7 @@ function analyze({ packages, vulnMap, allowedLicenses = [], prevFindings = null,
   }
 
   const severityCounts = { critical: 0, high: 0, medium: 0, low: 0 };
+  let noRiskCount = 0; // packages with no known CVE and an acceptable license
   let directCount = 0;
   let transitiveCount = 0;
   let licenseRiskCount = 0;
@@ -95,6 +96,7 @@ function analyze({ packages, vulnMap, allowedLicenses = [], prevFindings = null,
     };
 
     if (vulns.length === 0) {
+      if (licenseRisk === "low") noRiskCount++;
       if (licenseRisk !== "low") {
         findings.push(
           carry(findingKey(eco, pkg.name, pkg.version, null), {
@@ -155,6 +157,7 @@ function analyze({ packages, vulnMap, allowedLicenses = [], prevFindings = null,
       directCount,
       transitiveCount,
       severityCounts,
+      noRiskCount,
       licenseRiskCount,
       kevCount,
     },

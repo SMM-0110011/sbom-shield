@@ -4,11 +4,20 @@ const Finding = require("../models/Finding");
 const findManifests = require("../utils/githubManifests");
 const executeScan = require("../utils/runScan");
 const { sendWebhookAlert } = require("../utils/monitorJob");
-const { toCsv, toCycloneDx, toSpdx } = require("../utils/exporters");
+const { toCsv, toCycloneDx, toSpdx, toVex } = require("../utils/exporters");
+const signing = require("../utils/signing");
 const { VALID_FINDING_STATUSES, VALID_SEVERITIES } = require("../middleware/validate");
 const { diffScans } = require("../utils/compareScans");
 const { postureForScan } = require("../utils/riskScore");
-const { hasAccess, canAdminProject, recordActivity, recordSystemActivity, escapeRegex } = require("./projectController");
+const { hasAccess, canAdminProject, recordActivity, recordSystemActivity, escapeRegex, capList } = require("./projectController");
+
+// "Who removed these packages?": whoever uploaded the newer file that no longer lists them is on record
+async function recordPackageChanges(record, fileName, changes) {
+  if (!changes || (changes.removed.length === 0 && changes.added.length === 0)) return;
+  const meta = { fileName, removed: capList(changes.removed), added: capList(changes.added), removedCount: changes.removed.length, addedCount: changes.added.length };
+  const action = changes.removed.length ? "scan removed packages from the inventory" : "scan added packages to the inventory";
+  await record(action, `${fileName}: ${changes.removed.length} removed, ${changes.added.length} added since the previous scan`, "package", meta);
+}
 
 function webhookLine(scan, gate) {
   const failures = gate?.reasons?.length ? `Gate failed: ${gate.reasons.join(", ")}.` : "";
@@ -33,12 +42,13 @@ async function ciScan(req, res) {
   if (!project) return res.status(403).json({ error: "Invalid CI API key" });
   if (!req.file) return res.status(400).json({ error: "A dependency file is required in the 'lockfile' field" });
 
-  const { scan, gate } = await executeScan({
+  const { scan, gate, packageChanges } = await executeScan({
     project,
     rawText: req.file.buffer.toString("utf-8"),
     fileName: req.file.originalname,
     sourceType: "ci",
   });
+  await recordPackageChanges((a, d, t, m) => recordSystemActivity(project, "CI pipeline", "ci", a, d, t, m), req.file.originalname, packageChanges);
 
   await recordSystemActivity(project, "CI pipeline", "ci", "ran a CI gate scan", `${req.file.originalname}: gate ${gate.passed ? "passed" : "failed"}`, "automation");
   if (!gate.passed && project.webhookUrl) {
@@ -87,6 +97,7 @@ async function uploadScan(req, res) {
     `${req.file.originalname}: ${result.scan.totalPackages} packages, ${sc.critical || 0} critical, ${sc.high || 0} high`,
     "scan"
   );
+  await recordPackageChanges((a, d, t, m) => recordActivity(project, req, a, d, t, m), req.file.originalname, result.packageChanges);
   if (result.scan.diff?.newAlerts?.length > 0 && project.webhookUrl) {
     await sendWebhookAlert(project.webhookUrl, project.name, result.scan, "New Critical/KEV findings since the previous scan.");
   }
@@ -102,14 +113,15 @@ async function githubScan(req, res) {
   const scans = [];
   for (const file of files) {
     try {
-      const { scan } = await executeScan({
+      const result = await executeScan({
         project,
         rawText: file.text,
         userId: req.user.id,
         fileName: `${owner}/${repo}/${file.path}`,
         sourceType: "github",
       });
-      scans.push(scan);
+      scans.push(result.scan);
+      await recordPackageChanges((a, d, t, m) => recordActivity(project, req, a, d, t, m), `${owner}/${repo}/${file.path}`, result.packageChanges);
     } catch (err) {
       // an outage aborts the whole request; a bad individual file is reported and skipped
       if (err.status === 502) throw err;
@@ -166,7 +178,7 @@ async function getScan(req, res) {
 }
 
 async function deleteScan(req, res) {
-  const scan = await Scan.findById(req.params.scanId);
+  const scan = await Scan.findById(req.params.scanId).select("+inventory");
   if (!scan) return res.status(404).json({ error: "Scan not found" });
 
   const project = await Project.findById(scan.projectId);
@@ -175,12 +187,21 @@ async function deleteScan(req, res) {
     return res.status(403).json({ error: "Only the owner or a security_lead can delete scans" });
   }
 
-  await Promise.all([Finding.deleteMany({ scanId: scan._id }), Scan.deleteOne({ _id: scan._id })]);
-  await recordActivity(project, req, "deleted a scan", scan.fileName, "scan");
+  const packages = (scan.inventory || []).map((p) => `${p.name}@${p.version}`);
+  const findingCount = await Finding.countDocuments({ scanId: scan._id });
+  // The line is written FIRST: if the delete then fails, there is a record of the attempt, never a delete without a record
+  await recordActivity(
+    project, req, "deleted a scan",
+    `${scan.fileName}: ${scan.totalPackages} package(s) and ${findingCount} finding(s) removed`,
+    "deletion",
+    { fileName: scan.fileName, scanId: String(scan._id), scannedAt: scan.scannedAt, packageCount: scan.totalPackages, findingCount, removed: capList(packages), removedCount: packages.length }
+  );
+  await Finding.deleteMany({ scanId: scan._id });
+  await Scan.deleteOne({ _id: scan._id });
   res.json({ deleted: true, id: String(scan._id) });
 }
 
-const EXPORT_FORMATS = ["csv", "cyclonedx", "spdx"];
+const EXPORT_FORMATS = ["csv", "cyclonedx", "spdx", "vex"];
 
 async function exportScan(req, res) {
   const scan = await Scan.findById(req.params.scanId).select("+inventory").lean();
@@ -200,10 +221,23 @@ async function exportScan(req, res) {
     res.setHeader("Content-Disposition", `attachment; filename=sbomshield-${scan._id}.csv`);
     return res.send(toCsv(findings));
   }
-  const body = format === "cyclonedx" ? toCycloneDx(scan, project, findings) : toSpdx(scan, project, findings);
-  const ext = format === "cyclonedx" ? "cdx.json" : "spdx.json";
+  const body = format === "cyclonedx" ? toCycloneDx(scan, project, findings) : format === "vex" ? toVex(scan, project, findings) : toSpdx(scan, project, findings);
+  const ext = format === "cyclonedx" ? "cdx.json" : format === "vex" ? "vex.json" : "spdx.json";
   res.setHeader("Content-Disposition", `attachment; filename=sbomshield-${scan._id}.${ext}`);
-  return res.json(body);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  // serialise once so the signature covers exactly the bytes that are sent
+  const text = JSON.stringify(body);
+  if (String(req.query.sign) === "true") {
+    res.setHeader("X-SBOM-Signature", signing.sign(text));
+    res.setHeader("X-SBOM-Signature-Alg", "Ed25519");
+    res.setHeader("X-SBOM-Key-Id", signing.keyId());
+  }
+  return res.send(text);
+}
+
+// Public key for checking X-SBOM-Signature
+function signingKey(req, res) {
+  return res.json({ algorithm: "Ed25519", keyId: signing.keyId(), publicKeyPem: signing.publicKeyPem(), derivedFromJwtSecret: signing.isDerivedKey() });
 }
 
 // Compare any two scans the user can open (for example this week's and last month's)
@@ -268,4 +302,5 @@ async function getTrend(req, res) {
   res.json({ fileName, points });
 }
 
-module.exports = { ciScan, listScans, uploadScan, githubScan, getScan, deleteScan, exportScan, compareScans, getTrend };
+module.exports = {
+  signingKey, ciScan, listScans, uploadScan, githubScan, getScan, deleteScan, exportScan, compareScans, getTrend };

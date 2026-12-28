@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { FixSteps } from "../Help.jsx";
 import { api } from "../api/client.js";
+import IntelExplainer from "./IntelExplainer.jsx";
 
 export default function FindingDrawer({ finding, onClose, onUpdated }) {
   const [status, setStatus] = useState(finding?.status || "open");
@@ -66,6 +67,8 @@ export default function FindingDrawer({ finding, onClose, onUpdated }) {
         </div>
 
         <p>{finding.advisorySummary || "No advisory summary available."}</p>
+
+        <IntelExplainer finding={finding} />
 
         {error && <div className="alert alert-error">{error}</div>}
         {success && <div className="alert alert-success">{success}</div>}

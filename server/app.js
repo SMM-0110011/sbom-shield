@@ -9,6 +9,7 @@ const { notFoundHandler, errorHandler } = require("./middleware/errorHandler");
 const authRoutes = require("./routes/authRoutes");
 const scanRoutes = require("./routes/scanRoutes");
 const requestLog = require("./middleware/requestLog");
+const { httpMetrics, metricsHandler } = require("./utils/metrics");
 
 const VERSION = require("./package.json").version;
 
@@ -19,6 +20,9 @@ function createApp({ config, corsOrigin = process.env.CORS_ORIGIN } = {}) {
   if (config?.trustProxy) app.set("trust proxy", /^\d+$/.test(config.trustProxy) ? Number(config.trustProxy) : config.trustProxy);
 
   app.use(requestLog);
+  app.use(httpMetrics);
+  // Prometheus scrape endpoint (needs METRICS_TOKEN in production)
+  app.get("/metrics", metricsHandler);
   app.use(securityHeaders);
   app.use(
     cors({

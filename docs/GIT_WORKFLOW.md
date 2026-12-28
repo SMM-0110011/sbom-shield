@@ -5,7 +5,7 @@ A suggested routine:
 
 ```bash
 git init
-git add . && git commit -m "chore: import SBOMShield 2.9.0 baseline"
+git add . && git commit -m "chore: import SBOMShield 3.0.0 baseline"
 git switch -c feature/<what-you-are-changing>
 # make one small change, run: (cd server && npm test) && (cd client && npm run lint)
 git add -p && git commit -m "fix(auth): <what and why>"

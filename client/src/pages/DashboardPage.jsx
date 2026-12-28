@@ -19,6 +19,7 @@ const EXPORTS = [
   ["csv", "CSV", "csv"],
   ["cyclonedx", "CycloneDX", "cdx.json"],
   ["spdx", "SPDX", "spdx.json"],
+  ["vex", "VEX", "vex.json"],
 ];
 
 export default function DashboardPage() {
@@ -227,7 +228,7 @@ export default function DashboardPage() {
               <KpiCards scan={scan} />
               <Suspense fallback={<LoadingState message="Loading charts..." />}>
                 <div className="chart-row">
-                  <SeverityChart counts={scan.severityCounts} />
+                  <SeverityChart counts={scan.severityCounts} noRisk={scan.noRiskCount} />
                   <TrendChart projectId={selectedId} fileName={scan.fileName} refreshKey={scans.length} />
                 </div>
               </Suspense>

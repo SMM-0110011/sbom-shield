@@ -31,14 +31,14 @@ async function authMiddleware(req, res, next) {
       return res.status(401).json({ error: "Session expired or invalid. Please log in again." });
     }
 
-    const user = await User.findById(decoded.sub).select("name email role tokenVersion");
+    const user = await User.findById(decoded.sub).select("name email role tokenVersion emailVerified twoFactor.enabled");
     if (!user) {
       return res.status(401).json({ error: "This account no longer exists." });
     }
     if ((decoded.tv || 0) !== (user.tokenVersion || 0)) {
       return res.status(401).json({ error: "This session was ended. Please log in again." });
     }
-    req.user = { id: String(user._id), name: user.name, email: user.email, role: user.role };
+    req.user = { id: String(user._id), name: user.name, email: user.email, role: user.role, emailVerified: Boolean(user.emailVerified), twoFactorEnabled: Boolean(user.twoFactor?.enabled) };
     next();
   } catch (err) {
     next(err);

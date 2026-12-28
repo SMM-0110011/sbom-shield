@@ -44,7 +44,15 @@ function validateLogin(req, res, next) {
   const password = String(req.body?.password || "");
   if (!isValidEmail(email)) return bad(res, "Please enter a valid email address");
   if (!password) return bad(res, "Password is required");
+  if (password.length > 200) return bad(res, "Password is too long");
   req.body = { email, password };
+  next();
+}
+
+function validateEmailOnly(req, res, next) {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  if (!isValidEmail(email)) return bad(res, "Please enter a valid email address");
+  req.body = { email };
   next();
 }
 
@@ -158,6 +166,7 @@ function createCorsOriginValidator(envValue) {
 }
 
 module.exports = {
+  validateEmailOnly,
   EMAIL_REGEX,
   VALID_FINDING_STATUSES,
   VALID_SEVERITIES,
