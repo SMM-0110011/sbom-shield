@@ -68,6 +68,7 @@ router.post("/projects/:projectId/members", validateInvite, asyncHandler(project
 router.delete("/projects/:projectId/members/:memberId", asyncHandler(projectCtrl.removeMember));
 router.post("/projects/:projectId/rotate-key", asyncHandler(projectCtrl.rotateCiKey));
 router.get("/projects/:projectId/activity", asyncHandler(projectCtrl.getActivity));
+router.get("/history", asyncHandler(require("../controllers/historyController").getHistory));
 router.get("/projects/:projectId/trend", asyncHandler(scanCtrl.getTrend));
 
 // All packages across every project the user can open
@@ -79,6 +80,7 @@ router.get("/projects/:projectId/scans", asyncHandler(scanCtrl.listScans));
 router.post("/scans/:projectId", scanLimiter, upload.single("lockfile"), asyncHandler(scanCtrl.uploadScan));
 router.post("/scans/:projectId/github", scanLimiter, validateGithubScan, asyncHandler(scanCtrl.githubScan));
 // (compare must be declared before /scans/:scanId, or "compare" would be read as a scan id)
+router.get("/scans/signing-key", asyncHandler(scanCtrl.signingKey));
 router.get("/scans/compare", asyncHandler(scanCtrl.compareScans));
 router.get("/scans/:scanId", asyncHandler(scanCtrl.getScan));
 router.patch("/scans/:scanId/findings", asyncHandler(findingCtrl.bulkUpdateFindings));

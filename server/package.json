@@ -1,6 +1,6 @@
 {
   "name": "sbomshield-server",
-  "version": "2.9.0",
+  "version": "3.0.0",
   "private": true,
   "main": "index.js",
   "engines": {
@@ -23,7 +23,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.13.0",
     "multer": "^2.0.0",
-    "node-cron": "^4.6.0"
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.6.8"
   },
   "devDependencies": {
     "mingo": "^7.2.8"

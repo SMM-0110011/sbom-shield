@@ -1,6 +1,16 @@
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret-test-secret-test-secret-123456";
 process.env.OSV_RETRY_DELAY_MS = "0";
 
+// Session storage is replaced by harmless stand-ins in every test process (tests that care override these)
+const RefreshToken = require("../models/RefreshToken");
+RefreshToken.create = async (d) => d;
+RefreshToken.deleteMany = async () => ({});
+RefreshToken.findOne = async () => null;
+const AuthToken = require("../models/AuthToken");
+AuthToken.create = async (d) => d;
+AuthToken.deleteMany = async () => ({});
+AuthToken.findOneAndUpdate = async () => null;
+
 function makeRes() {
   const headers = {};
   return {

@@ -407,9 +407,15 @@ test("GET /auth/session answers {user:null} without a cookie or token, and defer
   const mw = session((_req, _res, _next) => { called++; });
   const res = makeRes();
   mw({ headers: {} }, res, () => {});
-  assert.deepEqual(res.body, { user: null });
+  assert.deepEqual(res.body, { user: null, canRefresh: false });
   assert.equal(called, 0);
   mw({ headers: { authorization: "Bearer x" } }, makeRes(), () => {});
-  mw({ headers: { cookie: "sbom_session=abc" } }, makeRes(), () => {});
+  const { signSessionToken } = require("../utils/tokens");
+  mw({ headers: { cookie: `sbom_session=${signSessionToken(ID(1), 0)}` } }, makeRes(), () => {});
+  assert.equal(called, 2);
+  // an expired or garbled access cookie is also "signed out", and says whether a refresh cookie exists
+  const expired = makeRes();
+  mw({ headers: { cookie: "sbom_session=abc; sbom_refresh=r" } }, expired, () => {});
+  assert.deepEqual(expired.body, { user: null, canRefresh: true });
   assert.equal(called, 2);
 });

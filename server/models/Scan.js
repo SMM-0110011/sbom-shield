@@ -36,6 +36,7 @@ const scanSchema = new mongoose.Schema(
       medium: { type: Number, default: 0 },
       low: { type: Number, default: 0 },
     },
+    noRiskCount: { type: Number, default: null },
     licenseRiskCount: { type: Number, default: 0 },
     warnings: { type: [String], default: [] },
     signature: { type: String, default: "" },

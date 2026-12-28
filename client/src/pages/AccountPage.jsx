@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
+import TwoFactorCard from "../components/TwoFactorCard.jsx";
 
 export default function AccountPage() {
   const { user, logout } = useAuth();
@@ -58,6 +59,7 @@ export default function AccountPage() {
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Change password"}</button>
         </form>
       </section>
+      <TwoFactorCard />
       <section className="card">
         <h3>Sessions</h3>
         <p className="muted small">If you used a shared computer or think someone has your login, sign out everywhere. Every browser and token issued before now stops working.</p>

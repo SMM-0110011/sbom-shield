@@ -4,6 +4,16 @@ const parseDependencyInput = require("./parseLockfile");
 const { queryOsvBatchDetailed } = require("./osvClient");
 const { analyze } = require("./analyze");
 
+const keyOf = (p) => `${p.name}@${p.version}`;
+
+// name@version lists, so "lodash 4.17.15 -> 4.17.21" shows as one removed and one added
+function diffInventory(before, after) {
+  const b = new Set(before.map(keyOf)), a = new Set(after.map(keyOf));
+  const removed = [...b].filter((k) => !a.has(k)).sort();
+  const added = [...a].filter((k) => !b.has(k)).sort();
+  return { removed, added };
+}
+
 const MAX_SNAPSHOT_CHARS = 500000;
 const MAX_INVENTORY = 20000;
 
@@ -17,7 +27,8 @@ async function executeScan({ project, rawText, userId, fileName, sourceType, ski
   // Triage state is carried forward from the previous scan of the same file
   const prevScan = await Scan.findOne({ projectId: project._id, fileName: name })
     .sort({ scannedAt: -1 })
-    .select("_id signature");
+    .select("_id signature +inventory")
+    .lean();
   const prevFindings = prevScan ? await Finding.find({ scanId: prevScan._id }).lean() : null;
 
   const analysis = analyze({
@@ -30,8 +41,12 @@ async function executeScan({ project, rawText, userId, fileName, sourceType, ski
   });
 
   if (skipIfUnchanged && prevScan && prevScan.signature === analysis.signature) {
-    return { scan: prevScan, unchanged: true, findingsCount: 0, gate: analysis.gate };
+    const { inventory: _drop, ...light } = prevScan;
+    return { scan: light, unchanged: true, findingsCount: 0, gate: analysis.gate };
   }
+
+  // Which packages disappeared from (or appeared in) this file since the previous scan of it
+  const packageChanges = prevScan ? diffInventory(prevScan.inventory || [], analysis.inventory) : null;
 
   const warnings = [...parsed.warnings, ...intelWarnings];
   if (parsed.packages.length > MAX_INVENTORY) {
@@ -69,7 +84,8 @@ async function executeScan({ project, rawText, userId, fileName, sourceType, ski
   const scan = scanDoc.toObject();
   delete scan.rawSnapshot;
   delete scan.inventory;
-  return { scan, findingsCount: analysis.findings.length, gate: analysis.gate };
+  return { scan, findingsCount: analysis.findings.length, gate: analysis.gate, packageChanges };
 }
 
 module.exports = executeScan;
+module.exports.diffInventory = diffInventory;

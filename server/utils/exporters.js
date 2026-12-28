@@ -98,6 +98,37 @@ function toCycloneDx(scan, project, findings) {
   };
 }
 
+// VEX: states, per CVE, whether the product is affected (CycloneDX 1.5 analysis block)
+const VEX_STATE = {
+  open: { state: "exploitable" },
+  in_progress: { state: "in_triage" },
+  patched: { state: "resolved" },
+  accepted_risk: { state: "not_affected", justification: "requires_environment" },
+};
+
+function toVex(scan, project, findings) {
+  const doc = toCycloneDx(scan, project, findings);
+  const byCve = new Map();
+  for (const f of findings.filter((x) => x.cveId)) {
+    const list = byCve.get(f.cveId) || [];
+    list.push(f);
+    byCve.set(f.cveId, list);
+  }
+  // a CVE is only "resolved"/"not_affected" if every finding for it is
+  const rank = ["exploitable", "in_triage", "not_affected", "resolved"];
+  doc.vulnerabilities = doc.vulnerabilities.map((v) => {
+    const list = byCve.get(v.id) || [];
+    const picked = list.map((f) => VEX_STATE[f.status] || VEX_STATE.open).sort((a, b) => rank.indexOf(a.state) - rank.indexOf(b.state))[0];
+    const note = list.map((f) => f.remediationNote).find(Boolean);
+    const analysis = { state: picked.state };
+    if (picked.justification) analysis.justification = picked.justification;
+    if (note) analysis.detail = note;
+    if (picked.state === "exploitable" || picked.state === "in_triage") analysis.response = ["update"];
+    return { ...v, analysis };
+  });
+  return doc;
+}
+
 function spdxLicense(license) {
   if (isUnknownLicense(license)) return "NOASSERTION";
   const l = String(license).trim();
@@ -175,4 +206,4 @@ function toCsv(findings) {
   return [CSV_HEADER.join(","), ...rows].join("\n");
 }
 
-module.exports = { toCycloneDx, toSpdx, toCsv, csvCell, purlFor, componentsFrom };
+module.exports = { toVex, toCycloneDx, toSpdx, toCsv, csvCell, purlFor, componentsFrom };

@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.0.0 (2026-12-22)
+### Accounts and sessions
+- **Password reset** by emailed single-use link (30 minutes). Same reply for known and unknown addresses; a reset signs out every device.
+- **Email verification** (24-hour single-use link). Optional gate with `REQUIRE_EMAIL_VERIFICATION=true`, checked only after the password is right so it cannot be used to probe accounts.
+- **Two-factor login (TOTP)** with QR set-up, 8 single-use recovery codes, replay protection, a 5-attempt lockout and encrypted secrets (AES-256-GCM). Disabling needs password plus a current code.
+- **Refresh-token rotation**: 15-minute access token plus a rotating refresh token in an HttpOnly cookie. Reusing an old refresh token ends the whole session family. A 5-second grace window handles two tabs refreshing at once.
+- With verification required, sign-up gives the same answer for new and already-registered emails, so it cannot be used to find registered emails (without it, a taken email still gets a neutral 409).
+- The app now renews its session silently and the Account page manages two-factor.
+
+### Supply-chain features
+- **VEX export** (`format=vex`, CycloneDX 1.5 `analysis`): triage status maps to exploitable / in_triage / resolved / not_affected.
+- **Signed exports**: add `sign=true` to get `X-SBOM-Signature` (Ed25519, over the exact response bytes). Public key at `GET /api/scans/signing-key`. Set `SBOM_SIGNING_KEY` to pin the key.
+- **Prometheus metrics** at `/metrics` (requests, latency, auth events, database state, process stats). Off in production unless `METRICS_TOKEN` is set.
+
+### History and visibility
+- New **History** page: all projects or one (project select), filter by person, type and text. Deleted scans and projects stay listed with who deleted them and which packages were removed. Package additions and removals between scans are recorded.
+- Deleting a project no longer deletes its history.
+- **No risk** bar in the vulnerability chart (packages with no known CVE and an allowed license).
+- Finding panel explains CVE ID, severity, EPSS, CISA KEV and fixed version in plain words.
+- CI key **Copy** button moved to the right of the key.
+- New logo, tagline "Track every risk. Prove every fix." and subtitle "Continuous SBOM governance and vulnerability triage".
+
+### Tooling and documentation
+- `npm run setup` / `doctor` / `verify:local` (no `cp` or `openssl` needed), `.gitattributes`, CI matrix on Ubuntu, Windows and macOS, a Postman job in CI.
+- Postman collection v3.0.0: 55 requests with assertions on every one (accounts, projects, team, scans, triage, CI, exports, history, metrics). Only its database-free part has been run by the author.
+- `docs/TROUBLESHOOTING.md`; `samples/sample-80-packages-package-lock.json`.
+
+### Upgrading from 2.9.0
+- Existing users get `emailVerified: false`. This only matters if you turn on `REQUIRE_EMAIL_VERIFICATION`; mark old users verified first (see the troubleshooting guide).
+- Sessions: access cookies now live 15 minutes and renew through the refresh cookie. Everyone signs in once after the upgrade.
+- Old scans have no "No risk" count; re-scan to get it.
+- Set `SMTP_URL` in production, or reset and verification emails are not sent.
+
 ## 2.9.0 (2026-12-20)
 A hardening release built from an audit of 2.8.0. No features were removed.
 

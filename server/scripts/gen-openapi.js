@@ -37,11 +37,24 @@ const SUMMARIES = {
   "GET /api/scans/{scanId}": "Scan with paged findings",
   "PATCH /api/scans/{scanId}/findings": "Bulk triage up to 200 findings",
   "DELETE /api/scans/{scanId}": "Delete a scan (owner or security_lead)",
-  "GET /api/scans/{scanId}/export": "Export a scan: csv, cyclonedx or spdx",
+  "GET /api/scans/{scanId}/export": "Export a scan: csv, cyclonedx, spdx or vex (add sign=true for an Ed25519 signature header)",
+  "POST /api/auth/refresh": "Rotate the refresh token and get a new access token",
+  "POST /api/auth/forgot-password": "Email a password reset link (same reply for any address)",
+  "POST /api/auth/reset-password": "Set a new password with a single-use reset token",
+  "POST /api/auth/verify-email": "Confirm an email address with the emailed token",
+  "POST /api/auth/resend-verification": "Send a new verification email",
+  "POST /api/auth/2fa/verify": "Finish a two-factor login with a code or recovery code",
+  "POST /api/auth/2fa/setup": "Start two-factor setup and get the secret",
+  "POST /api/auth/2fa/enable": "Confirm a code, turn on two-factor, get recovery codes",
+  "POST /api/auth/2fa/disable": "Turn off two-factor (password and code required)",
+  "POST /api/auth/2fa/recovery-codes": "Replace the recovery codes",
+  "GET /api/history": "Activity history across projects, with project, person and type filters",
+  "GET /api/scans/signing-key": "Public key for checking exported signatures",
+  "GET /metrics": "Prometheus metrics (token required in production)",
   "PATCH /api/findings/{findingId}": "Change status or note of a finding",
   "POST /api/findings/{findingId}/create-pr": "Open a fix pull request on GitHub",
 };
-const PUBLIC = new Set(["GET /api/health", "GET /api/ready", "POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/session", "POST /api/ci/scan"]);
+const PUBLIC = new Set(["GET /metrics", "POST /api/auth/refresh", "POST /api/auth/forgot-password", "POST /api/auth/reset-password", "POST /api/auth/verify-email", "POST /api/auth/resend-verification", "POST /api/auth/2fa/verify", "GET /api/health", "GET /api/ready", "POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/logout", "GET /api/auth/session", "POST /api/ci/scan"]);
 
 function routesOf(router, prefix) {
   const found = [];
@@ -58,6 +71,7 @@ function listRoutes() {
   return [
     { method: "GET", path: "/api/health" },
     { method: "GET", path: "/api/ready" },
+    { method: "GET", path: "/metrics" },
     ...routesOf(authRoutes, "/api/auth"),
     ...routesOf(scanRoutes, "/api"),
   ];

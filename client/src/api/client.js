@@ -21,7 +21,40 @@ function csrfToken() {
   return m ? decodeURIComponent(m[1]) : "";
 }
 
-export async function api(path, { method = "GET", body, form, raw = false } = {}) {
+// One refresh at a time: parallel 401s share the same attempt
+let refreshing = null;
+const NO_RETRY = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/auth/session", "/auth/2fa/verify", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email"];
+
+export function refreshSession() {
+  if (!refreshing) {
+    refreshing = fetch("/api/auth/refresh", { method: "POST", headers: { "x-csrf-token": csrfToken() }, credentials: "same-origin" })
+      .then(async (r) => {
+        if (r.status === 409) {
+          // another tab just rotated the token; wait a moment and treat it as success
+          await new Promise((ok) => setTimeout(ok, 600));
+          return true;
+        }
+        return r.ok;
+      })
+      .catch(() => false)
+      .finally(() => { setTimeout(() => { refreshing = null; }, 0); });
+  }
+  return refreshing;
+}
+
+export async function api(path, opts = {}) {
+  try {
+    return await request(path, opts);
+  } catch (err) {
+    if (err.status === 401 && !NO_RETRY.some((p) => path.startsWith(p)) && !opts._retried) {
+      if (await refreshSession()) return request(path, { ...opts, _retried: true });
+      unauthorizedListeners.forEach((fn) => fn());
+    }
+    throw err;
+  }
+}
+
+async function request(path, { method = "GET", body, form, raw = false } = {}) {
   const headers = {};
   if (method !== "GET") headers["x-csrf-token"] = csrfToken();
   let payload;
@@ -43,7 +76,6 @@ export async function api(path, { method = "GET", body, form, raw = false } = {}
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // a wrong password is also a 401, but that is not an expired session
-    if (res.status === 401 && !path.startsWith("/auth/")) unauthorizedListeners.forEach((fn) => fn());
     throw new ApiError(data.error || `Request failed (${res.status})`, res.status, data);
   }
   return data;

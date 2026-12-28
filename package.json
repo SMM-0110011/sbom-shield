@@ -1,0 +1,15 @@
+{
+  "name": "sbomshield-enterprise",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Helper scripts for SBOMShield Enterprise. No dependencies. Works on Windows, macOS and Linux.",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "doctor": "node scripts/doctor.js",
+    "verify:local": "node scripts/verify-local.js",
+    "install:all": "npm --prefix server ci && npm --prefix client ci",
+    "test": "npm --prefix server test",
+    "build": "npm --prefix client run build"
+  },
+  "engines": { "node": ">=20" }
+}

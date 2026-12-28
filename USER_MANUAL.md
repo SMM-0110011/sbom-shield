@@ -1,4 +1,4 @@
-# SBOMShield User Manual (version 2.9.0)
+# SBOMShield User Manual (version 3.0.0)
 
 SBOMShield checks your project's dependencies for known vulnerabilities and license problems, shows what to fix first, and tracks the fixes.
 
@@ -12,7 +12,7 @@ SBOMShield checks your project's dependencies for known vulnerabilities and lice
 | Git (optional) | any | `git --version` |
 
 ### A2. Fastest way: Docker
-1. Copy `.env.example` to `.env` and set `MONGO_PASSWORD` and `JWT_SECRET` (make one with `openssl rand -hex 32`).
+1. Run `npm run setup` in the project folder. It writes `.env` with random `MONGO_PASSWORD` and `JWT_SECRET` (works on Windows, macOS and Linux).
 2. Run `docker compose up --build`.
 3. Open `http://localhost:8080` and create an account.
 
@@ -23,8 +23,8 @@ Atlas: put your connection string in `MONGO_URI` and add your IP address under *
 **Terminal 2, API.**
 ```bash
 cd server
-cp .env.example .env     # Windows: copy .env.example .env
-# edit .env: set JWT_SECRET to a long random value, check MONGO_URI
+# from the project folder, once: npm run setup   (creates server/.env with a random JWT_SECRET)
+# check MONGO_URI in server/.env
 npm install
 npm run seed             # optional demo data
 npm start
@@ -92,10 +92,23 @@ Tick the boxes at the start of the rows (or the box in the header for the whole 
 **Packages** in the top bar lists every package from the latest scan of each file across all your projects, including clean ones. Use the chips (CISA KEV, Critical, High, License risks, Fix available), the filters and the search box. Select a row to see its CVEs and where it appears. **Export CSV** saves the current view.
 
 ### B5d. History
-**History** shows who did what in the selected project, newest first, for example "Priya Sharma (Developer) marked a finding as patched" or "Arjun Rao (Security lead) uploaded and scanned a file". Filter by person or by type (scans, findings, project, settings, team, security, automatic). Pipeline scans appear as "CI pipeline" and scheduled re-scans as "Scheduled monitor". Every member of the project can read it.
+**History** shows who did what, newest first. Pick **All projects** or one project in the first drop-down, then narrow by person, type (scans, findings, project, settings, team, security, automatic, deletions, package changes) or search text. Deleted scans and deleted projects stay in the list: the entry says who deleted them and when, and **Packages removed** expands to the full list. When a new scan has fewer or more packages than the one before, the removed and added packages are listed too. Deleted projects appear under *Deleted projects* in the drop-down and are visible only to their owner. Pipeline scans appear as "CI pipeline" and scheduled re-scans as "Scheduled monitor".
 
 ### B5e. Account
-**Account** lets you change your password (your other sessions are signed out) and **Sign out everywhere**.
+**Account** lets you change your password (your other sessions are signed out), turn **two-factor login** on or off, and **Sign out everywhere**.
+
+**Two-factor login.** Choose *Set up two-factor*, scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password), type the 6-digit code, and save the 8 recovery codes shown once. At login you will be asked for a code after your password. Lost your phone? Use a recovery code (each works once).
+
+**Forgot your password?** Use the link on the login page. The email link works once and expires in 30 minutes. If email verification is on, click the link in the welcome email before logging in.
+
+### B5f. Reading CVE and EPSS numbers
+Click any row on the dashboard. The panel explains each item shown under *CVE / Intel*:
+- **CVE ID**: the public catalogue number (CVE-year-number) of the weakness.
+- **Severity**: Critical, High, Medium or Low from the CVSS score. It says how bad the flaw is, not how likely an attack is.
+- **EPSS %**: the estimated chance the flaw is exploited in the wild in the next 30 days. Under 1% low, 1 to 10% watch, over 10% act soon. 0% can also mean "no score available".
+- **CISA KEV**: the flaw is on the US list of vulnerabilities known to be exploited now. Treat it as urgent.
+- **Fixed version**: the first release without the flaw.
+Priority used by the table: KEV first, then severity, then EPSS.
 
 ### B6. Policy & Team
 - **Allowed licenses**: comma-separated names such as `MIT, Apache-2.0`.
@@ -111,15 +124,17 @@ curl --fail-with-body -H "x-api-key: $SBOM_KEY" -F "lockfile=@package-lock.json"
 `200` means the gate passed, `422` means it failed (the JSON has `"gate":"failed"`, a `reason`, a list of `reasons` and the `policy` used). See `docs/CI_GATE_EXAMPLE.md`. Keep the key in your CI secrets.
 
 ### B8. Export
-**CSV** (spreadsheets), **CycloneDX** and **SPDX** (SBOM formats, including packages with no findings).
+**CSV** (spreadsheets), **CycloneDX** and **SPDX** (SBOM formats, including packages with no findings) and **VEX** (CycloneDX 1.5: for each CVE says exploitable, in triage, resolved or not affected, taken from your triage status and notes). Through the API add `sign=true` to get an Ed25519 signature in the `X-SBOM-Signature` header; the public key is at `/api/scans/signing-key`.
 
 ## Part C. Troubleshooting
+Run `npm run doctor` first. The full guide, by symptom and operating system, is `docs/TROUBLESHOOTING.md`. The most common cases:
+
 | You see | What to do |
 |---|---|
 | `JWT_SECRET is required` when the server starts | Set it in `server/.env`. In production it must be 32+ characters and not a placeholder. |
 | Health returns 503 or the server cannot connect to the database | MongoDB is not running, or `MONGO_URI` is wrong. For Atlas, allow your IP address. |
 | Browser shows "Cannot reach the server" | Start the API (terminal 2). The web app calls `/api` and Vite forwards it to port 5000. |
-| Page goes back to login | Session expired (8 h) or cookies are blocked. Log in again. |
+| Page goes back to login | The 7-day idle limit or the 30-day absolute limit passed, you signed out elsewhere, or cookies are blocked. Log in again. |
 | `npm install` errors about engine | Upgrade Node.js to 20.19 or newer. |
 | Port already in use | Change `PORT` in `server/.env` and `API_URL` when starting the client, or stop the other program. |
 | "Too many failed attempts" | 5 wrong passwords for one email blocks login for 15 minutes. |

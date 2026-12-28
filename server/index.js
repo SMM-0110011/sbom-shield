@@ -4,7 +4,7 @@ const { loadConfig } = require("./config/env");
 const { parseAllowedOrigins } = require("./middleware/validate");
 const { createApp, VERSION } = require("./app");
 const { startMonitorJob } = require("./utils/monitorJob");
-const { useMongoLockouts } = require("./controllers/authController");
+const { useMongoLockouts } = require("./middleware/lockouts");
 const LoginAttempt = require("./models/LoginAttempt");
 
 let config;
